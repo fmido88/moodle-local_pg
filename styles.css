@@ -1,3 +1,19 @@
+.collector-element-row {
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: .25rem;
+}
+
+.collector-element-row input,
+.collector-element-row select,
+.collector-element-row textarea {
+    margin: 0 .75rem .75rem 0;
+}
+
+.collector-element-legend {
+    font-size: 1rem;
+}
 #page-local-pg-support .mform [data-groupname=name-email] .d-flex .fitem {
     -webkit-flex: 1 0 48%;
     -ms-flex: 1 0 48%;
@@ -16,6 +32,8 @@
     width: 100%;
     margin: 0;
     overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .path-local-pg.page-404 .wrap-404 {
@@ -568,4 +586,14 @@
         -webkit-filter: hue-rotate(0deg);
         filter: hue-rotate(0deg);
     }
+}
+
+/* Collector spam trap, kept off screen for people. */
+.local-pg-collector-form .local-pg-hp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

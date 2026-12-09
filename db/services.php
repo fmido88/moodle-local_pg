@@ -1,4 +1,5 @@
 <?php
+
 // This file is part of Moodle - http://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
@@ -15,7 +16,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * External functions and service declaration for Pages
+ * External functions and service declaration for Pages.
  *
  * Documentation: {@link https://moodledev.io/docs/apis/subsystems/external/description}
  *
@@ -24,7 +25,6 @@
  * @copyright  2025 Mohammad Farouk <phun.for.physics@gmail.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-
 defined('MOODLE_INTERNAL') || die();
 
 $functions = [
@@ -37,6 +37,12 @@ $functions = [
     'local_pg_get_sample' => [
         'classname'  => local_pg\external\load_samples::class,
         'methodname' => 'load',
+        'type'       => 'read',
+        'ajax'       => true,
+    ],
+    'local_pg_get_forms_list' => [
+        'classname'  => local_pg\external\collector_forms::class,
+        'methodname' => 'get_forms_list',
         'type'       => 'read',
         'ajax'       => true,
     ],

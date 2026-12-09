@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * TODO describe file delete
+ * Confirmation page to delete a page.
  *
  * @package    local_pg
  * @copyright  2025 Mohammad Farouk <phun.for.physics@gmail.com>

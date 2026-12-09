@@ -305,16 +305,17 @@ class helper {
      * @param bool $force Set true to force update.
      * @return void
      */
-    public static function write_htaccess($force = false) {
+    public static function write_htaccess(bool $force = false) {
 
         $version = get_config('local_pg', 'version');
         $updated = get_config('local_pg', 'htaccess_updated');
+
         if (!$force && $updated && $version <= $updated) {
             return;
         }
         // Get the relative web path to your plugin directory.
         $serveurl = (new moodle_url('/local/pg/index.php'))->get_path();
-
+        $slashedserveurl = addcslashes($serveurl, '.\\');
         $htaccesspath = __DIR__ . '/../.htaccess';
 
         $htaccesscontent = <<<HTACCESS
@@ -323,21 +324,131 @@ class helper {
         # Version {$version}
         <IfModule mod_rewrite.c>
             RewriteEngine On
+            DirectoryIndex index.php
+            RewriteBase /
 
-            # Redirect all requests to index.php for routing
+            # 1. Allow actual existing files and directories to load normally (CSS, JS, Images)
             RewriteCond %{REQUEST_FILENAME} !-f
             RewriteCond %{REQUEST_FILENAME} !-d
-            RewriteRule ^(.*)$ index.php?shortname=\$1 [L,QSA]
+
+            # 2. Prevent an infinite loop if the server is already looking at r.php
+            RewriteCond %{REQUEST_URI} !^{$slashedserveurl}
+
+            # 3. Rewrite all other requests to Moodle's new front controller
+            RewriteRule ^(.*)$ {$serveurl}/$1 [L,QSA]
         </IfModule>
 
         # If mod_rewrite is disabled, use ErrorDocument as a fallback
         <IfModule !mod_rewrite.c>
+            FallbackResource {$serveurl}
             ErrorDocument 404 {$serveurl}
         </IfModule>
         HTACCESS;
 
         // Write to .htaccess file.
-        file_put_contents($htaccesspath, $htaccesscontent);
+        @file_put_contents($htaccesspath, $htaccesscontent);
         set_config('htaccess_updated', $version, 'local_pg');
+    }
+
+    /**
+     * Check if rewriting rules are available in apache server.
+     * @return bool
+     */
+    public static function rewrite_enabled(): bool {
+        $htaccesspath = __DIR__ . '/../.htaccess';
+        $serversoftware = $_SERVER['SERVER_SOFTWARE'] ?? 'Unknown';
+        return stristr($serversoftware, 'apache') && file_exists($htaccesspath);
+    }
+
+    /**
+     * Get the base relative url for the router.
+     * @return string
+     */
+    public static function get_router_base(): string {
+        global $CFG;
+        $enabled = !empty($CFG->routerconfigured) && $CFG->routerconfigured == true;
+        $routerbase = (new moodle_url('/r.php'))->out(false);
+        if ($enabled) {
+            $routerbase = substr($routerbase, 0, -6);
+        }
+        $routerbase = substr($routerbase, \strlen((new moodle_url('/'))->out()));
+        return "{$routerbase}/local_pg/{shortname}";
+    }
+
+    /**
+     * Whether the current user may download a file stored in a page context.
+     *
+     * @param \core\context $context the context the file is stored in
+     * @param string $filearea
+     * @param int $itemid
+     * @return bool
+     */
+    public static function can_view_page_file(\core\context $context, string $filearea, int $itemid): bool {
+        global $DB;
+
+        if ($context->contextlevel != context\page::LEVEL) {
+            return false;
+        }
+
+        // Load the record directly: serve::make() falls back to parsing the request url when the id is unknown.
+        $page = $DB->get_record('local_pg_pages', ['id' => $context->instanceid],
+            'id, shortname, header, pnav, snav, visible, parent, layout, path');
+        if (!$page || !(new serve($page, false))->is_visible()) {
+            return false;
+        }
+
+        // Hidden FAQ entries keep their files private to the page editors.
+        if (\in_array($filearea, [self::FAQ_A_FILEAREA, self::FAQ_Q_FILEAREA])) {
+            $visible = $DB->get_field('local_pg_faq', 'visible', ['id' => $itemid]);
+            if ($visible === false) {
+                return false;
+            }
+            if (!$visible && !has_capability('local/pg:edit', $context)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check that a request comes from this site.
+     *
+     * The bundled VvvebJs scripts post without a sesskey, so they are protected against
+     * cross site requests by the browser's Sec-Fetch-Site and Origin headers instead.
+     *
+     * @param array|null $server the server vars, defaults to $_SERVER
+     * @return bool
+     */
+    public static function is_same_origin_request(?array $server = null): bool {
+        global $CFG;
+        $server ??= $_SERVER;
+
+        $fetchsite = strtolower($server['HTTP_SEC_FETCH_SITE'] ?? '');
+        if ($fetchsite !== '') {
+            return \in_array($fetchsite, ['same-origin', 'none']);
+        }
+
+        $origin = $server['HTTP_ORIGIN'] ?? '';
+        if ($origin !== '') {
+            $site = parse_url($CFG->wwwroot);
+            $siteorigin = strtolower($site['scheme'] . '://' . $site['host'] . (isset($site['port']) ? ':' . $site['port'] : ''));
+            return strtolower(rtrim($origin, '/')) === $siteorigin;
+        }
+
+        // Old browsers send neither header: only allow safe methods then.
+        $method = strtoupper($server['REQUEST_METHOD'] ?? 'GET');
+        return \in_array($method, ['GET', 'HEAD']);
+    }
+
+    /**
+     * Stop the request unless it comes from this site.
+     *
+     * @return void
+     */
+    public static function require_same_origin_request(): void {
+        if (!self::is_same_origin_request()) {
+            throw new \core\exception\moodle_exception('invalidsesskey', 'error');
+        }
     }
 }

@@ -28,6 +28,42 @@
 defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
+    'local/pg:createform' => [
+        'riskbitmask' => RISK_MANAGETRUST | RISK_CONFIG | RISK_XSS,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => ['manager' => CAP_ALLOW],
+    ],
+    'local/pg:editform' => [
+        'riskbitmask' => RISK_MANAGETRUST | RISK_CONFIG | RISK_XSS,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => ['manager' => CAP_ALLOW],
+    ],
+    'local/pg:deleteform' => [
+        'riskbitmask' => RISK_MANAGETRUST | RISK_CONFIG | RISK_DATALOSS,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => ['manager' => CAP_ALLOW],
+    ],
+    'local/pg:viewresponses' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'read',
+        'contextlevel' => local_pg\context\page::LEVEL,
+        'archetypes' => ['manager' => CAP_ALLOW],
+    ],
+    'local/pg:markresponded' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'write',
+        'contextlevel' => local_pg\context\page::LEVEL,
+        'archetypes' => ['manager' => CAP_ALLOW],
+    ],
+    'local/pg:deleteresponses' => [
+        'riskbitmask' => RISK_PERSONAL | RISK_DATALOSS,
+        'captype' => 'write',
+        'contextlevel' => local_pg\context\page::LEVEL,
+        'archetypes' => ['manager' => CAP_ALLOW],
+    ],
     'local/pg:edit' => [
         'riskbitmask' => RISK_MANAGETRUST | RISK_CONFIG | RISK_SPAM | RISK_XSS,
         'captype' => 'write',

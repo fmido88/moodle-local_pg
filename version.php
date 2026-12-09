@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component    = 'local_pg';
-$plugin->release      = '1.2.0';
-$plugin->version      = 2025081600;
+$plugin->release      = '1.3.0';
+$plugin->version      = 2026090801;
 $plugin->requires     = 2024100700;
 $plugin->maturity     = MATURITY_STABLE;

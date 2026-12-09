@@ -17,10 +17,15 @@
 namespace local_pg;
 
 use cacheable_object;
+use core\exception\coding_exception;
 use core\exception\required_capability_exception;
+use core\output\bootstrap_renderer;
+use core\output\renderer_base;
+use core_text;
 use html_writer;
 use local_pg\mustache\mustache;
-use moodle_url;
+use moodle_page;
+use \core\url;
 use single_button;
 use stdClass;
 
@@ -163,10 +168,20 @@ class serve implements cacheable_object {
     public context\page $context;
 
     /**
-     * Page url.
-     * @var \moodle_url
+     * The moodle page usually the global $PAGE.
+     * @var moodle_page
      */
-    public \moodle_url $url;
+    protected moodle_page $page;
+    /**
+     * The output renderer
+     * @var \core\output\core_renderer
+     */
+    protected renderer_base $output;
+    /**
+     * Page url.
+     * @var url
+     */
+    public url $url;
 
     /**
      * Extra content to be displayed after the main content.
@@ -190,7 +205,7 @@ class serve implements cacheable_object {
      * @param \stdClass|int|null $page
      * @param bool               $loadcontent
      */
-    public function __construct($page = null, $loadcontent = true) {
+    public function __construct(int|stdClass|null $page = null, bool $loadcontent = true) {
         if (is_number($page) && $page > 0) {
             global $DB;
             $fields = '*';
@@ -246,21 +261,70 @@ class serve implements cacheable_object {
         debugging('Property ' . $name . ' does not exist in class ' . self::class, DEBUG_DEVELOPER);
         return null;
     }
+
+    /**
+     * Set page.
+     * @param moodle_page $page
+     * @return void
+     */
+    public function set_page(moodle_page $page) {
+        $this->page =& $page;
+    }
+
+    /**
+     * Set output.
+     * @param \core\output\core_renderer $output
+     * @return void
+     */
+    public function set_renderer(renderer_base $output) {
+        $this->output = $output;
+    }
+ 
+    /**
+     * Return the instance of the current moodle page.
+     * @return moodle_page
+     */
+    protected function get_moodle_page(): moodle_page {
+        global $PAGE;
+        if (!isset($this->page)) {
+            $this->page =& $PAGE;
+        }
+
+        return $this->page;
+    }
+
+    /**
+     * Get the output renderer.
+     * @return \core\output\core_renderer
+     */
+    protected function get_output_renderer(): renderer_base {
+        global $OUTPUT;
+        if (!isset($this->page)) {
+            $this->get_moodle_page();
+        }
+
+        if (!isset($this->output)) {
+            $this->output = ($OUTPUT instanceof renderer_base) ? $OUTPUT : $this->page->get_renderer('core');
+        }
+
+        return $this->output;
+    }
     /**
      * Get page shortname from slashed args.
      * @return array
      */
     protected static function get_args() {
-        global $CFG, $FULLME;
-        $base = (new moodle_url('/local/pg/'))->get_path();
-        if (strpos($FULLME, $base) !== false) {
-            $url = new moodle_url($FULLME);
+        global $CFG;
+        $fullme = qualified_me();
+        $base = (new url('/local/pg/'))->get_path();
+        if (strpos($fullme, $base) !== false) {
+            $url = new url($fullme);
             $path = str_replace('\\', '/', $url->get_path());
-            $path = str_replace($base, '', $path);
+            $path = substr($path, core_text::strlen($base));
             $args = explode('/', $path);
             $args = array_filter($args);
             if (!empty($args)) {
-                return $args;
+                return clean_param_array($args, PARAM_ALPHANUMEXT);
             }
         }
 
@@ -275,7 +339,7 @@ class serve implements cacheable_object {
             if (!empty($_GET)) {
                 foreach ($_GET as $key => $value) {
                     if ($value === '') {
-                        $args += explode('/', $key);
+                        $args = [...$args, ...explode('/', $key)];
                     } else {
                         if (stristr($key, '?')) {
                             $tosearch = explode('?', $key);
@@ -284,7 +348,7 @@ class serve implements cacheable_object {
                         }
 
                         if (!empty($tosearch)) {
-                            $args += explode('/', $tosearch[0]);
+                            $args = [...$args, ...explode('/', $tosearch[0])];
                             $_GET[$tosearch[1]] = $value;
                         }
                     }
@@ -320,7 +384,7 @@ class serve implements cacheable_object {
      *                           in case if it is not existed in the cache.
      * @return serve
      */
-    public static function make($pageid = null, $loadcontent = true, $shortname = null): self {
+    public static function make(?int $pageid = null, bool $loadcontent = true, ?string $shortname = null): self {
         global $DB;
 
         if ($pageid && !$shortname) {
@@ -359,15 +423,13 @@ class serve implements cacheable_object {
 
         if ($page) {
             if ($page instanceof self) {
-                $page->load_current_lang_content();
+                $page->load_current_lang_content(!$loadcontent);
                 static::$cached[$shortname] = $page;
                 return $page;
             }
 
             $instance = new self($page, $loadcontent);
-            if ($loadcontent) {
-                $instance->load_current_lang_content();
-            }
+            $instance->load_current_lang_content(!$loadcontent);
 
             return $instance;
         }
@@ -376,7 +438,7 @@ class serve implements cacheable_object {
 
         $cache->set($shortname, $instance);
 
-        $instance->load_current_lang_content();
+        $instance->load_current_lang_content(!$loadcontent);
 
         static::$cached[$shortname] = $instance;
 
@@ -405,7 +467,7 @@ class serve implements cacheable_object {
                 continue;
             }
 
-            if (is_object($value) || is_array($value)) {
+            if (\is_object($value) || \is_array($value)) {
                 continue;
             }
 
@@ -431,19 +493,15 @@ class serve implements cacheable_object {
      * @throws required_capability_exception
      * @return bool
      */
-    public function is_visible($strict = false) {
+    public function is_visible(bool $strict = false): bool {
+        global $CFG;
         if (!isset($this->visible)) {
             // Should not happen.
             debugging('Page visibility is not set.', DEBUG_DEVELOPER);
             return false;
         }
 
-        if (has_capability('local/pg:viewhidden', $this->get_page_context())) {
-            return true;
-        }
-
         if ($this->get_page_shortname() === 'support') {
-            global $CFG, $USER;
             if (!isset($CFG->supportavailability)
              || $CFG->supportavailability == CONTACT_SUPPORT_DISABLED
              || ($CFG->supportavailability == CONTACT_SUPPORT_AUTHENTICATED
@@ -453,20 +511,16 @@ class serve implements cacheable_object {
             }
         }
 
-        if ($this->visible == helper::PUBLIC) {
-            return true;
-        }
+        $visible = match($this->visible) {
+            helper::PUBLIC       => true,
+            helper::ALLOW_GUEST  => isloggedin(),
+            helper::REQUIRE_AUTH => isloggedin() && !isguestuser(),
+            helper::UNPUBLISHED  => has_capability('local/pg:viewhidden', $this->get_page_context()),
+            default              => debugging("Incorrect page visibility const {$this->visible}.", DEBUG_DEVELOPER) && false,
+        };
 
-        if ($this->visible == helper::ALLOW_GUEST && isloggedin()) {
-            return true;
-        }
-
-        if ($this->visible == helper::REQUIRE_AUTH && isloggedin() && !isguestuser()) {
-            return true;
-        }
-
-        if (!$strict) {
-            return false;
+        if ($visible || !$strict) {
+            return $visible;
         }
 
         throw new required_capability_exception($this->get_page_context(), 'local/pg:viewhidden', 'nopermissions', '');
@@ -475,33 +529,88 @@ class serve implements cacheable_object {
     /**
      * Set the page url.
      *
-     * @param moodle_url $url
+     * @param url $url
      */
-    public function set_page_url(\moodle_url $url) {
+    public function set_page_url(url $url): static {
         $this->url = $url;
+        return $this;
     }
 
     /**
      * Get the page url.
      *
-     * @return moodle_url
+     * @return url
      */
-    public function get_page_url() {
+    public function get_page_url(): url {
         if (isset($this->url)) {
             return $this->url;
         }
 
-        $this->url = new moodle_url('/local/pg/' . $this->get_page_shortname(), ['page' => $this->id]);
+        $this->url = new url('/local/pg/p.php/' . $this->get_page_shortname());
 
         return $this->url;
     }
 
     /**
+     * Get a routed url like https://example.com/local_pg/{shortname} if routing configured '$CFG->routerconfigured'
+     * or https://example.com/r.php/local_pg/{shortname} if not configured.
+     *
+     * @throws coding_exception
+     * @return url
+     */
+    public function get_routed_url(): url {
+        if (!$this->page_exists()) {
+            throw new coding_exception("Cannot get a routed url for non-existence page, should check existence first");
+        }
+        return \core\router\util::get_path_for_callable(
+            callable: [\local_pg\route\controller\serve::class, 'serve_page'],
+            params: ['shortname' => $this->get_page_shortname()],
+        );
+    }
+
+    /**
+     * Get a short link for the page.
+     *
+     * @throws coding_exception
+     * @return url
+     */
+    public function get_shortlink() {
+        global $DB;
+        if (!$this->page_exists()) {
+            throw new coding_exception("Cannot create a shortlink for non-existence page, should check existence first");
+        }
+
+        $params = [
+            'component'  => 'local_pg',
+            'userid'     => 0,
+            'linktype'   => 'view',
+            'identifier' => $this->id,
+        ];
+
+        // Get already existed shortlink if existed.
+        $links = $DB->get_records('shortlink', $params, 'id DESC');
+        if ($links) {
+            return \core\router\util::get_path_for_callable(
+                callable: [\core\route\shortlink::class, 'handle_public_shortlink'],
+                params: ['shortcode' => reset($links)->shortcode],
+            );
+        }
+
+        return \core\di::get(\core\shortlink::class)->create_shortlink(
+            component: 'local_pg',
+            linktype: 'view',
+            identifier: $this->id,
+            userid: 0,
+            minlength: 2,
+            maxlength: 5,
+        );
+    }
+    /**
      * Get the page shortname.
      *
      * @return string|null
      */
-    public function get_page_shortname() {
+    public function get_page_shortname(): ?string {
         if (isset($this->shortname)) {
             return $this->shortname;
         }
@@ -518,7 +627,7 @@ class serve implements cacheable_object {
      *
      * @return bool
      */
-    public function page_exists() {
+    public function page_exists(): bool {
         global $DB, $ME;
         if (isset($this->exist)) {
             return $this->exist;
@@ -526,7 +635,7 @@ class serve implements cacheable_object {
 
         if (empty($this->args)) {
 
-            if (stristr($ME, '/local/pg/')) {
+            if ($path = stristr($ME, '/local/pg/')) {
                 if (!$id = optional_param('id', null, PARAM_INT)) {
                     $id = optional_param('page', null, PARAM_INT);
                 }
@@ -537,6 +646,9 @@ class serve implements cacheable_object {
                     if ($page) {
                         $this->args = [$page->shortname];
                     }
+                } else {
+                    $args = core_text::substr($path, core_text::strlen('/local/pg/'));
+                    $this->args = array_values(array_filter(explode('/', $args)));
                 }
 
                 if (empty($this->args)) {
@@ -545,11 +657,11 @@ class serve implements cacheable_object {
             }
         }
 
-        if (empty($page)) {
-            $page = $DB->get_record('local_pg_pages', ['shortname' => $this->get_page_shortname()]);
+        if (empty($page) && ($shortname = $this->get_page_shortname())) {
+            $page = $DB->get_record('local_pg_pages', ['shortname' => $shortname]);
         }
 
-        if ($page) {
+        if (!empty($page)) {
             foreach ($page as $key => $value) {
                 if (property_exists($this, $key)) {
                     $this->$key = $value;
@@ -567,18 +679,18 @@ class serve implements cacheable_object {
      *
      * @return string
      */
-    public function get_title() {
+    public function get_title(): string {
         if (!$this->multilangloaded) {
             $this->load_current_lang_content(true);
         }
-        return format_string($this->header);
+        return format_string($this->header, true, ['context' => $this->get_page_context()]);
     }
 
     /**
      * Load the content, css, js from the database.
-     * @return void
+     * @return static
      */
-    protected function load_content() {
+    protected function load_content(): static {
         global $DB;
         $page = $DB->get_record('local_pg_pages', ['id' => $this->id]);
 
@@ -588,18 +700,18 @@ class serve implements cacheable_object {
             $this->css           = $page->css;
             $this->js            = $page->js;
         }
-        $this->load_current_lang_content();
+        return $this->load_current_lang_content();
     }
 
     /**
      * Load content according to the current language.
      * @param bool $titleonly if to only load the title without the content
-     * @return void
+     * @return static
      */
-    public function load_current_lang_content($titleonly = false) {
+    public function load_current_lang_content(bool $titleonly = false): static {
         global $DB;
         if (!$this->page_exists()) {
-            return;
+            return $this;
         }
 
         $lang = current_language();
@@ -610,7 +722,7 @@ class serve implements cacheable_object {
             $parents = $strman->get_language_dependencies($lang);
         }
 
-        $langs = array_unique(array_merge($parents, [$lang]));
+        $langs = array_unique([...$parents, $lang]);
         [$langin, $langparams] = $DB->get_in_or_equal($langs, SQL_PARAMS_NAMED);
 
         $fields = 'id, header, lang';
@@ -645,18 +757,21 @@ class serve implements cacheable_object {
             }
         }
         $this->multilangloaded = true;
+
+        return $this;
     }
     /**
      * Get the page content.
      *
      * @return string
      */
-    public function get_formatted_content() {
+    public function get_formatted_content() :string {
+        global $CFG;
+
         if (isset($this->formattedcontent)) {
             return $this->pre . $this->formattedcontent . $this->after;
         }
 
-        global $CFG;
         require_once($CFG->libdir . '/filelib.php');
 
         if (!isset($this->content)) {
@@ -675,7 +790,7 @@ class serve implements cacheable_object {
         );
         self::render_content($content);
 
-        $options                = ['context' => $this->get_page_context(), 'noclean' => true];
+        $options = ['context' => $this->get_page_context(), 'noclean' => true];
         $this->formattedcontent = format_text($content, $this->contentformat, $options);
 
         return $this->pre . $this->formattedcontent . $this->after;
@@ -687,7 +802,7 @@ class serve implements cacheable_object {
      * @param  array  $context
      * @return void
      */
-    public static function render_content(&$content, $context = []) {
+    public static function render_content(string &$content, array $context = []): void {
         global $USER, $SITE;
         $mustache = mustache::get_mustache();
 
@@ -700,9 +815,9 @@ class serve implements cacheable_object {
 
     /**
      * Get the records of the children pages.
-     * @return array
+     * @return stdClass[]
      */
-    public function get_children_pages() {
+    public function get_children_pages(): array {
         global $DB;
         $sort     = 'path ASC, id ASC';
         $fields   = 'id, shortname, header, visible';
@@ -715,7 +830,7 @@ class serve implements cacheable_object {
      * Get the parent page record.
      * @return ?stdClass
      */
-    public function get_parent_page() {
+    public function get_parent_page(): ?stdClass {
         global $DB;
 
         if (empty($this->parent)) {
@@ -730,7 +845,7 @@ class serve implements cacheable_object {
      *
      * @return string
      */
-    public function get_minified_css() {
+    public function get_minified_css(): string {
         if (isset($this->minifiedcss)) {
             return $this->minifiedcss;
         }
@@ -761,7 +876,7 @@ class serve implements cacheable_object {
      *
      * @return string
      */
-    public function get_minified_js() {
+    public function get_minified_js(): string {
         if (isset($this->minifiedjs)) {
             return $this->minifiedjs;
         }
@@ -790,7 +905,7 @@ class serve implements cacheable_object {
      *
      * @return context\page
      */
-    public function get_page_context() {
+    public function get_page_context(): context\page {
         if (!isset($this->context)) {
             $this->context = context\page::instance($this->id, MUST_EXIST);
         }
@@ -800,23 +915,26 @@ class serve implements cacheable_object {
 
     /**
      * Inject the js into the page.
-     * @return void
+     * @return static
      */
-    protected function inject_js() {
-        global $PAGE;
+    protected function inject_js(): static {
+        $this->get_moodle_page();
+        $mpage = $this->page;
         $js = $this->get_minified_js();
 
         if (!empty($js)) {
-            $PAGE->requires->js_init_code($js, true);
+            $mpage->requires->js_init_code($js, true);
         }
+        return $this;
     }
 
     /**
      * Inject the css code into the header of the page.
-     * @return void
+     * @return static
      */
-    protected function inject_css() {
-        global $PAGE;
+    protected function inject_css(): static {
+        $this->get_moodle_page();
+        $mpage = $this->page;
         $css = $this->get_minified_css();
 
         if (!empty($css)) {
@@ -825,36 +943,32 @@ class serve implements cacheable_object {
                 style.innerHTML = '{$css}';
                 document.head.appendChild(style);
             JS;
-            $PAGE->requires->js_init_code($injector, false);
+            $mpage->requires->js_init_code($injector, false);
         }
+        return $this;
     }
 
     /**
      * Set a pre-content to be displayed before the page main content.
      * @param  string $pre
      * @param  bool   $format either to format the pre content or add it raw.
-     * @return void
+     * @return static
      */
-    public function set_pre_content($pre, $format = false) {
-        if ($format) {
-            $this->pre = format_text($pre, FORMAT_MOODLE, ['context' => $this->get_page_context()]);
-        } else {
-            $this->pre = $pre;
-        }
+    public function set_pre_content(string $pre, bool $format = false): static {
+        $this->pre = $format ? format_text($pre, FORMAT_MOODLE, ['context' => $this->get_page_context()]) : $pre;
+        return $this;
     }
 
     /**
      * Set extra content to be displayed after the page main contents.
      * @param  string $after
      * @param  bool   $format either to format the after content or add it raw.
-     * @return void
+     * @return static
      */
-    public function set_after_content($after, $format = false) {
-        if ($format) {
-            $this->after = format_text($after, FORMAT_MOODLE, ['context' => $this->get_page_context()]);
-        } else {
-            $this->after = $after;
-        }
+    public function set_after_content(string $after, bool $format = false): static {
+        $this->after = $format ? format_text($after, FORMAT_MOODLE, ['context' => $this->get_page_context()]) : $after;
+
+        return $this;
     }
 
     /**
@@ -862,17 +976,18 @@ class serve implements cacheable_object {
      * without tempering the $PAGE or sending headers...
      * @return string
      */
-    public function out_content_only() {
-        global $OUTPUT;
+    public function out_content_only(): string {
 
         if (!$this->is_visible()) {
             return '';
         }
 
+        $output = $this->get_output_renderer();
+
         $this->inject_js();
         $this->inject_css();
 
-        $out = $OUTPUT->heading($this->get_title(), 4);
+        $out = $output->heading($this->get_title(), 4);
         $out .= $this->get_formatted_content();
 
         foreach ($this->get_children_pages() as $child) {
@@ -880,75 +995,62 @@ class serve implements cacheable_object {
 
             if ($serve->is_visible()) {
                 $url = $serve->get_page_url();
-                $out .= \html_writer::empty_tag('hr');
-                $out .= \html_writer::link($url, $OUTPUT->heading($serve->get_title(), 5));
+                $out .= html_writer::empty_tag('hr');
+                $out .= html_writer::link($url, $output->heading($serve->get_title(), 5));
             }
         }
 
-        return $OUTPUT->box($out, 'generalbox local-pg local-pg-' . $this->get_page_shortname());
+        return $output->box($out, 'generalbox local-pg local-pg-' . $this->get_page_shortname());
     }
 
     /**
      * Set the context to this page context.
-     * @return void
+     * @return static
      */
-    public function set_page_context() {
-        global $PAGE;
-        $PAGE->set_context($this->get_page_context());
+    public function set_page_context(): static {
+        $this->get_moodle_page();
+        $this->page->set_context($this->get_page_context());
+        return $this;
     }
 
     /**
-     * Serve the page.
+     * Prepare the page by setting up title, heading, url
+     * context and required js and css.
+     * @return serve
      */
-    public function serve() {
-        global $PAGE, $OUTPUT, $FULLME, $CFG;
-
-        if ($this->get_page_shortname() === 'faq') {
-            $fullme = (new moodle_url($FULLME))->out_omit_querystring();
-
-            if (!stristr($fullme, $CFG->wwwroot . '/local/pg/faq.php')) {
-                redirect(new moodle_url('/local/pg/faq.php'));
-            }
-        }
-
-        if ($this->get_page_shortname() === 'support') {
-            $fullme = (new moodle_url($FULLME))->out_omit_querystring();
-
-            if (!stristr($fullme, $CFG->wwwroot . '/local/pg/support.php')) {
-                redirect(new moodle_url('/local/pg/support.php'));
-            }
-        }
-
-        // Throw exception if page is not visible to the current user.
-        $this->is_visible(true);
-
-        $PAGE->add_body_class('local-pg-' . $this->get_page_shortname());
+    public function setup_the_page(): static {
+        $this->get_moodle_page();
+        $mpage = $this->page;
+        $mpage->add_body_class('local-pg-' . $this->get_page_shortname());
 
         $this->set_page_context();
-        $PAGE->set_url($this->get_page_url());
+        $mpage->set_url($this->get_page_url());
 
-        $PAGE->set_pagelayout($this->layout);
+        $mpage->set_pagelayout($this->layout);
 
-        $PAGE->set_title($this->get_title());
-        $PAGE->set_heading($this->get_title());
+        $mpage->set_title($this->get_title());
+        $mpage->set_heading($this->get_title());
 
-        $thisnode = $PAGE->navigation->find('page-' . $this->get_page_shortname(), null);
-        $thisnode->make_active();
-        $thisnode->action = null;
+        $thisnode = $mpage->navigation->find('page-' . $this->get_page_shortname(), null);
+        // Pages hidden from navigation (unpublished ones for example) have no node.
+        if ($thisnode) {
+            $thisnode->make_active();
+            $thisnode->action = null;
+        }
 
-        $PAGE->has_navbar();
-        $PAGE->navbar->ignore_active();
+        $mpage->has_navbar();
+        $mpage->navbar->ignore_active();
 
         if ($parent = $this->get_parent_page()) {
-            $parentnode = $PAGE->navbar->add(
+            $parentnode = $mpage->navbar->add(
                 $parent->header,
-                new moodle_url('/local/pg/index.php/' . $parent->shortname),
+                new url('/local/pg/index.php/' . $parent->shortname),
                 \navbar::TYPE_CUSTOM,
                 $parent->shortname,
                 'page-' . $parent->shortname
             );
         } else {
-            $parentnode = &$PAGE->navbar;
+            $parentnode = &$mpage->navbar;
         }
 
         $parentnode->add(
@@ -960,24 +1062,41 @@ class serve implements cacheable_object {
         )->make_active();
 
         if ($this->pnav) {
-            while ($active = $PAGE->primarynav->find_active_node()) {
+            while ($active = $mpage->primarynav->find_active_node()) {
                 $active->make_inactive();
             }
 
-            $PAGE->primarynav->find('page-' . $this->get_page_shortname(), null)->make_active();
+            $mpage->primarynav->find('page-' . $this->get_page_shortname(), null)?->make_active();
         }
 
         $this->inject_js();
         $this->inject_css();
 
-        echo $OUTPUT->header();
+        return $this;
+    }
 
-        if ($PAGE->user_is_editing()) {
+    /**
+     * Print the whole page content including header and footer.
+     * @return void
+     */
+    public function print_content(): void {
+        $this->get_moodle_page();
+        $mpage = $this->page;
+
+        $output = $this->get_output_renderer();
+
+        // Build the content before any output, so blocks inside it (like collector forms)
+        // can still redirect after handling a submission.
+        $content = $this->get_formatted_content();
+
+        echo $output->header();
+
+        if ($mpage->user_is_editing()) {
             $hasbuttons = false;
 
             if (has_capability('local/pg:add', \context_system::instance())) {
-                $editurl = new moodle_url('/local/pg/edit.php');
-                echo $OUTPUT->single_button(
+                $editurl = new url('/local/pg/edit.php');
+                echo $output->single_button(
                     $editurl,
                     get_string('addpage', 'local_pg'),
                     'get',
@@ -987,8 +1106,8 @@ class serve implements cacheable_object {
             }
 
             if (has_capability('local/pg:edit', $this->get_page_context())) {
-                $editurl = new moodle_url('/local/pg/edit.php', ['id' => $this->id]);
-                echo $OUTPUT->single_button(
+                $editurl = new url('/local/pg/edit.php', ['id' => $this->id]);
+                echo $output->single_button(
                     $editurl,
                     get_string('editpage', 'local_pg'),
                     'get',
@@ -998,8 +1117,8 @@ class serve implements cacheable_object {
             }
 
             if (has_capability('local/pg:delete', $this->get_page_context())) {
-                $deleteurl = new moodle_url('/local/pg/delete.php', ['id' => $this->id]);
-                echo $OUTPUT->single_button(
+                $deleteurl = new url('/local/pg/delete.php', ['id' => $this->id]);
+                echo $output->single_button(
                     $deleteurl,
                     get_string('deletepage', 'local_pg'),
                     'get',
@@ -1013,7 +1132,7 @@ class serve implements cacheable_object {
                 $contextname = $this->get_page_context()->get_context_name();
                 echo html_writer::empty_tag('br');
                 echo html_writer::link(
-                    new moodle_url('/admin/roles/assign.php', $params),
+                    new url('/admin/roles/assign.php', $params),
                     get_string('assignrolesin', 'core_role', $contextname)
                 );
             }
@@ -1022,7 +1141,7 @@ class serve implements cacheable_object {
                 $params ??= ['contextid' => $this->get_page_context()->id, 'returnurl' => $this->get_page_url()];
                 echo html_writer::empty_tag('br');
                 echo html_writer::link(
-                                       new moodle_url('/admin/roles/permissions.php', $params),
+                                       new url('/admin/roles/permissions.php', $params),
                                        get_string('permissions', 'core_role')
                                     );
             }
@@ -1032,7 +1151,7 @@ class serve implements cacheable_object {
             }
         }
 
-        echo $this->get_formatted_content();
+        echo $content;
 
         foreach ($this->get_children_pages() as $child) {
             $serve = new self($child, false);
@@ -1040,10 +1159,48 @@ class serve implements cacheable_object {
             if ($serve->is_visible()) {
                 $url = $serve->get_page_url();
                 echo html_writer::empty_tag('hr');
-                echo html_writer::link($url, $OUTPUT->heading($serve->get_title(), 4));
+                echo html_writer::link($url, $output->heading($serve->get_title(), 4));
             }
         }
-        echo $OUTPUT->footer();
+        echo $output->footer();
+    }
+
+    /**
+     * Same as print content but with return.
+     * @return bool|string
+     */
+    public function out(): string {
+        ob_start();
+        $this->print_content();
+        return ob_get_clean();
+    }
+
+    /**
+     * Serve the page.
+     */
+    public function serve(): void {
+        global $CFG;
+
+        if ($this->get_page_shortname() === 'faq') {
+            $fullme = (new url(qualified_me()))->out_omit_querystring();
+
+            if (!stristr($fullme, $CFG->wwwroot . '/local/pg/faq.php')) {
+                redirect(new url('/local/pg/faq.php'));
+            }
+        }
+
+        if ($this->get_page_shortname() === 'support') {
+            $fullme = (new url(qualified_me()))->out_omit_querystring();
+
+            if (!stristr($fullme, $CFG->wwwroot . '/local/pg/support.php')) {
+                redirect(new url('/local/pg/support.php'));
+            }
+        }
+
+        // Throw exception if page is not visible to the current user.
+        $this->is_visible(true);
+
+        $this->setup_the_page()->print_content();
 
         die;
     }

@@ -55,6 +55,11 @@ function local_pg_pluginfile($course, $cm, $context, $filearea, $args, $forcedow
     $filename = array_pop($args);
     $itemid   = array_pop($args);
 
+    // Serve files only to users who can see the page (and the faq entry) they belong to.
+    if (!helper::can_view_page_file($context, $filearea, (int)$itemid)) {
+        send_file_not_found();
+    }
+
     if ($file = $fs->get_file($context->id, 'local_pg', $filearea, $itemid, '/', $filename)) {
         send_stored_file($file, 0, 0, $forcedownload, $options);
     }

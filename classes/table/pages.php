@@ -35,7 +35,6 @@ class pages extends table_sql {
      * @var array
      */
     public const BASE_URLS = [
-        '/local/pg/{shortname}',
         '/?/{shortname}',
         '/local/pg/index.php/{shortname}',
         '/local/pg/?/{shortname}',
@@ -43,6 +42,14 @@ class pages extends table_sql {
         '/local/pg/?page={id}',
         '/local/pg/index.php?page={id}',
         '/local/pg/p.php?page={id}',
+    ];
+
+    /**
+     * Possible url for 
+     * @var array
+     */
+    public const REWRITE_URLS = [
+        '/local/pg/{shortname}',
     ];
 
     /**
@@ -134,7 +141,13 @@ class pages extends table_sql {
         global $CFG;
         $links = html_writer::start_tag('ul');
 
-        foreach (self::BASE_URLS as $base) {
+        $bases = self::BASE_URLS;
+        array_unshift($bases, helper::get_router_base());
+        if (helper::rewrite_enabled()) {
+            $bases = [...self::REWRITE_URLS, ...$bases];
+        }
+
+        foreach ($bases as $base) {
             $url = str_replace('{shortname}', $row->shortname, $base);
             $url = str_replace('{id}', $row->id, $url);
             $url = $CFG->wwwroot . $url;

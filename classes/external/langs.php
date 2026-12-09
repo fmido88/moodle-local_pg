@@ -37,7 +37,7 @@ class langs extends external_api {
     public static function get_content_parameters(): external_function_parameters {
         return new external_function_parameters([
             'id'   => new external_value(PARAM_INT, 'The page id'),
-            'lang' => new external_value(PARAM_LANG, 'The language code', VALUE_OPTIONAL, ''),
+            'lang' => new external_value(PARAM_LANG, 'The language code', VALUE_DEFAULT, ''),
         ]);
     }
     /**
@@ -52,6 +52,8 @@ class langs extends external_api {
 
         $context = \local_pg\context\page::instance($params['id']);
         self::validate_context($context);
+        // Raw content (including unpublished pages) is for page editors only.
+        require_capability('local/pg:edit', $context);
 
         $default = empty($params['lang']);
         if ($default) {

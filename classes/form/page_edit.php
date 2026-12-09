@@ -36,7 +36,7 @@ class page_edit extends \moodleform {
      * @return void
      */
     protected function definition() {
-        global $PAGE;
+        global $DB, $PAGE;
         $mform = $this->_form;
 
         // Page shortname.
@@ -75,6 +75,36 @@ class page_edit extends \moodleform {
 
         $mform->addElement('checkbox', 'snav', '', get_string('snav', 'local_pg'));
         $mform->disabledIf('snav', 'lang', 'noteq', '');
+
+        if (has_any_capability([
+            'local/pg:createform', 'local/pg:editform', 'local/pg:deleteform',
+        ], \context_system::instance())) {
+            $cformsgroup = [];
+            $collectoroptions = ['' => get_string('selectcollector', 'local_pg')];
+            foreach ($DB->get_records('local_pg_collector_forms', null, 'name ASC', 'id, name, label') as $collector) {
+                $collectoroptions[$collector->id] = "{$collector->name} - {$collector->label}";
+            }
+            $cformsgroup[] = $mform->createElement('select', 'collectorformid', get_string('collectorform', 'local_pg'), $collectoroptions);
+
+            $cformsgroup[] = $mform->createElement('button', 'insertcollector', get_string('insertcollector', 'local_pg'));
+            $cformsgroup[] = $mform->createElement('button', 'refreshcollectors', get_string('refreshcollectors', 'local_pg'));
+            $cformsgroup[] = $mform->createElement('text', 'collectorcode', '', ['readonly' => true]);
+            $mform->setType('collectorcode', PARAM_TEXT);
+            $cformsgroup[] = $mform->createElement('static', 'createcollector', '', html_writer::link(
+                new \moodle_url('/local/pg/create_form.php', ['returnurl' => $PAGE->url->out(false)]),
+                get_string('createcollector', 'local_pg'),
+                ['target' => '_blank'],
+            ));
+            $mform->addGroup($cformsgroup, 'collectorform', get_string('collectorform', 'local_pg'), null, false);
+            $mform->addHelpButton('collectorform', 'collectorform', 'local_pg');
+            $PAGE->requires->js_call_amd('local_pg/collector_editor', 'init', [[
+                'formid' => $mform->getAttribute('id'),
+                'pageid' => (int)($this->_customdata['id'] ?? 0),
+                'createurl' => (new \moodle_url('/local/pg/create_form.php', [
+                    'returnurl' => qualified_me(),
+                ]))->out(false),
+            ]]);
+        }
 
         // Page layout.
         $loptions = \local_pg\helper::get_layout_options();
@@ -150,6 +180,12 @@ class page_edit extends \moodleform {
             ['shortname' => $data['shortname'], 'id' => $data['id'] ?? 0]
         )) {
             $errors['shortname'] = get_string('shortnameexists', 'local_pg');
+        }
+
+        $content = $data['content_editor']['text'] ?? '';
+        preg_match_all('/\{\{#collectorform\}\}\s*\d+\s*\{\{\/collectorform\}\}/', $content, $matches);
+        if (count($matches[0]) > 1) {
+            $errors['content_editor'] = get_string('onlyonecollector', 'local_pg');
         }
 
         return $errors;

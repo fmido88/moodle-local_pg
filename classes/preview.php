@@ -16,6 +16,8 @@
 
 namespace local_pg;
 
+use core\exception\coding_exception;
+
 /**
  * Class serve
  *
@@ -29,7 +31,7 @@ class preview extends serve {
      * prepare a preview page included in the specified layout.
      * @param array{shortname:string,header:string,content:string,contentformat:int,css:string,js:string,layout:string} $params
      */
-    public function __construct($params) {
+    public function __construct(array $params) {
         foreach ($params as $name => $value) {
             if (property_exists($this, $name)) {
                 $this->$name = $value;
@@ -38,11 +40,11 @@ class preview extends serve {
     }
 
     /**
-     * Get the page content.
+     * Get the page content for preview.
      *
      * @return string
      */
-    public function get_formatted_content() {
+    public function get_formatted_content(): string {
         global $CFG;
         if (isset($this->formattedcontent)) {
             return $this->formattedcontent;
@@ -52,6 +54,8 @@ class preview extends serve {
         self::render_content($content);
 
         $content = format_text($content, $this->contentformat, ['noclean' => true]);
+
+        // Hack to replace broken files with draft file area as files didn't saved yet.
         $this->formattedcontent = str_replace("\"$CFG->wwwroot/brokenfile.php#", "\"$CFG->wwwroot/draftfile.php", $content);
         return $this->formattedcontent;
     }
@@ -61,7 +65,7 @@ class preview extends serve {
      * without tempering the $PAGE or sending headers...
      * @return string
      */
-    public function out() {
+    public function out(): string {
         global $OUTPUT;
 
         $this->inject_js();
@@ -69,13 +73,14 @@ class preview extends serve {
 
         $out = $this->get_formatted_content();
 
-        return $OUTPUT->box($out, 'generalbox local-pg local-pg-' . $this->shortname);
+        return $OUTPUT->box($out, "generalbox local-pg local-pg-{$this->shortname}");
     }
+
     /**
      * Should not be used in preview.
      * @return void
      */
-    public function serve() {
-        echo $this->out();
+    public function serve(): void {
+        throw new coding_exception("Cannot serve the page from preview mood.");
     }
 }

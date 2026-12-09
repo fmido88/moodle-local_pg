@@ -25,6 +25,7 @@ use core\output\mustache_pix_helper;
 use core\output\mustache_shorten_text_helper;
 use core\output\mustache_user_date_helper;
 use local_pg\mustache\loader;
+use local_pg\mustache\collectorform;
 
 /**
  * Class mustache
@@ -54,7 +55,7 @@ class mustache {
             $themerev = theme_get_revision();
 
             // Create new localcache directory.
-            $cachedir = make_localcache_directory("mustache/$themerev/$themename");
+            $cachedir = make_localcache_directory("local_page/mustache/$themerev/$themename");
 
             $loader            = new loader();
             $stringhelper      = new mustache_string_helper();
@@ -77,6 +78,7 @@ class mustache {
                             'pix'         => [$pixhelper, 'pix'],
                             'shortentext' => [$shortentexthelper, 'shorten'],
                             'userdate'    => [$userdatehelper, 'transform'],
+                            'collectorform' => [new collectorform(), 'cform'],
                        ];
 
             static::$mustache = new mustache_engine([

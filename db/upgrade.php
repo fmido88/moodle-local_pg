@@ -66,5 +66,59 @@ function xmldb_local_pg_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2025020200, 'local', 'page');
     }
 
+    if ($oldversion < 2026090800) {
+
+        // Define table local_pg_collector_forms to be created.
+        $table = new xmldb_table('local_pg_collector_forms');
+
+        // Adding fields to table local_pg_collector_forms.
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('name', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('label', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('submit_label', XMLDB_TYPE_CHAR, '255', null, null, null, null);
+        $table->add_field('fullwidth', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('requireslogin', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('anonymous', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('elementsjson', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+
+        // Adding keys to table local_pg_collector_forms.
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('usermodified', XMLDB_KEY_FOREIGN, ['usermodified'], 'user', ['id']);
+        $table->add_key('fname', XMLDB_KEY_UNIQUE, ['name']);
+
+        // Conditionally launch create table for local_pg_collector_forms.
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+        // Define table local_pg_collector_data to be created.
+        $table = new xmldb_table('local_pg_collector_data');
+
+        // Adding fields to table local_pg_collector_data.
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('contact', XMLDB_TYPE_CHAR, '255', null, null, null, null);
+        $table->add_field('formid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('contextid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('collected_data', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('responded', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+
+        // Adding keys to table local_pg_collector_data.
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('cfuserid', XMLDB_KEY_FOREIGN, ['userid'], 'user', ['id']);
+        $table->add_key('cformid', XMLDB_KEY_FOREIGN, ['formid'], 'local_pg_collector_forms', ['id']);
+        $table->add_key('cfcontextid', XMLDB_KEY_FOREIGN, ['contextid'], 'context', ['id']);
+
+        // Conditionally launch create table for local_pg_collector_data.
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        // Pg savepoint reached.
+        upgrade_plugin_savepoint(true, 2026090800, 'local', 'pg');
+    }
     return true;
 }
