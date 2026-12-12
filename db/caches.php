@@ -28,7 +28,15 @@
 defined('MOODLE_INTERNAL') || die();
 
 $definitions = [
+    // Page records by shortname, shared by every user: purge with \local_pg\helper::purge_caches().
     'pages' => [
-        'mode' => cache_store::MODE_SESSION,
+        'mode' => cache_store::MODE_APPLICATION,
+    ],
+    // The page rows used by the navigation and the footer, keyed by visibility level.
+    'navigation' => [
+        'mode' => cache_store::MODE_APPLICATION,
+        'simplekeys' => true,
+        'simpledata' => true,
+        'staticacceleration' => true,
     ],
 ];

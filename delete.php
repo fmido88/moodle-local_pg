@@ -48,8 +48,7 @@ if ($confirm && confirm_sesskey()) {
 
     $context->delete();
 
-    $cache = cache::make('local_pg', 'pages');
-    $cache->delete($page->shortname);
+    local_pg\helper::purge_caches($page->shortname);
 
     redirect(new moodle_url('/'), get_string('pagedeleted', 'local_pg'), null, \core\output\notification::NOTIFY_SUCCESS);
 }

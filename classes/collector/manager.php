@@ -60,6 +60,10 @@ class manager {
         $DB->delete_records('local_pg_collector_data', ['formid' => $formid]);
         $DB->delete_records('local_pg_collector_forms', ['id' => $formid]);
 
+        if ($affectedpages) {
+            \local_pg\helper::purge_caches(...array_values($affectedpages));
+        }
+
         return ['responses' => $responses, 'pages' => array_values($affectedpages)];
     }
 }

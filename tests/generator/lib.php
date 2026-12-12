@@ -70,7 +70,7 @@ class local_pg_generator extends component_generator_base {
         $page->id = $DB->insert_record('local_pg_pages', $page);
         // Create the page context now, like the edit form does.
         \local_pg\context\page::instance($page->id);
-        \cache::make('local_pg', 'pages')->purge();
+        \local_pg\helper::purge_caches($page->shortname);
 
         return $page;
     }

@@ -57,49 +57,68 @@ let jsEditorView;
  * Open a modal to preview the page.
  */
 async function preview() {
-    // Create the URL object
-    let url = new URL(M.cfg.wwwroot + '/local/pg/preview.php');
-
-    // Add parameters to the URL
-    url.searchParams.set("shortname", $('[name="shortname"]').val());
-    url.searchParams.set("header", $('[name="header"]').val());
-    url.searchParams.set("content", $('[name="content_editor[text]"]').val());
-    url.searchParams.set("contentformat", $('[name="content_editor[format]"]').val());
-    url.searchParams.set("layout", $('[name="layout"]').val());
-    url.searchParams.set("css", $('[name="css"]').val());
-    url.searchParams.set("js", $('[name="js"]').val());
-    url.searchParams.set("sesskey", M.cfg.sesskey);
-    let idInput = $('input[name="id"]');
-
-    if (idInput.length == 1) {
-        let id = idInput.val();
-        if (id) {
-            url.searchParams.set("id", id);
+    // The draft is posted, not put in the url: it can be long and must not end in logs or history.
+    let params = {
+        shortname: $('[name="shortname"]').val(),
+        header: $('[name="header"]').val(),
+        content: $('[name="content_editor[text]"]').val(),
+        contentformat: $('[name="content_editor[format]"]').val(),
+        layout: $('[name="layout"]').val(),
+        css: $('[name="css"]').val(),
+        js: $('[name="js"]').val(),
+        sesskey: M.cfg.sesskey,
+    };
+    let id = $('input[name="id"]').val();
+    if (id) {
+        params.id = id;
+    } else {
+        // A new page started from a template: its editor is hidden, so the template is previewed instead.
+        let template = $('[name="template"]').val();
+        if (template) {
+            params.template = template;
         }
     }
-
     let lang = $('[name=lang]').val();
     if (lang) {
-        url.searchParams.set("lang", lang);
+        params.lang = lang;
     }
 
-    // Create the modal with the updated URL
+    let target = 'local-pg-preview-' + Date.now();
     let modal = await Modal.create({
         large: true,
         show: true,
         removeOnClose: true,
-        body: `<iframe src="${url.href}" class="embed-responsive-item"></iframe>`,
+        body: `<iframe name="${target}" title="Preview" class="local-pg-preview-frame"></iframe>`,
         title: 'Preview'
     });
 
     modal.show();
-    $('[data-region="body"]').addClass('embed-responsive').addClass('embed-responsive-16by9');
-    $('[data-region="modal"]').css({
-        'max-width': '100%',
-        'max-height': '100%',
-        'padding': '0',
-        'margin': '0'
+
+    // Use most of the window: the default modal body is too small to see a page layout.
+    modal.getModal().find('.modal-dialog').css({
+        'max-width': '95vw',
+        'width': '95vw',
+        'margin': '1.5vh auto',
     });
+    modal.getModal().find('.modal-content').css('height', '95vh');
+    modal.getBody().css({'padding': '0', 'flex': '1 1 auto', 'min-height': '0'});
+    modal.getBody().find('iframe').css({'width': '100%', 'height': '100%', 'border': '0', 'display': 'block'});
+
+    let form = document.createElement('form');
+    form.method = 'post';
+    form.action = M.cfg.wwwroot + '/local/pg/preview.php';
+    form.target = target;
+    form.hidden = true;
+    Object.entries(params).forEach(([name, value]) => {
+        let input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value ?? '';
+        form.appendChild(input);
+    });
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
 }
 
 /**

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/pg/db" VERSION="20260908" COMMENT="XMLDB file for Moodle local/pg"
+<XMLDB PATH="local/pg/db" VERSION="20261211" COMMENT="XMLDB file for Moodle local/pg"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -19,6 +19,9 @@
         <FIELD NAME="snav" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="parent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="path" TYPE="char" LENGTH="1333" NOTNULL="true" DEFAULT="/" SEQUENCE="false"/>
+        <FIELD NAME="metadescription" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Meta description for search engines"/>
+        <FIELD NAME="metakeywords" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false" COMMENT="Keywords joined by commas, the first is the focus keyword"/>
+        <FIELD NAME="metaimage" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false" COMMENT="Share image, @@PLUGINFILE@@/name of the page files or an absolute url"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -54,6 +57,8 @@
         <FIELD NAME="header" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="content" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="contentformat" TYPE="int" LENGTH="1" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="metadescription" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Meta description in this language"/>
+        <FIELD NAME="metakeywords" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false" COMMENT="Keywords in this language"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
       </FIELDS>
@@ -100,6 +105,25 @@
         <KEY NAME="cformid" TYPE="foreign" FIELDS="formid" REFTABLE="local_pg_collector_forms" REFFIELDS="id"/>
         <KEY NAME="cfcontextid" TYPE="foreign" FIELDS="contextid" REFTABLE="context" REFFIELDS="id"/>
       </KEYS>
+    </TABLE>
+    <TABLE NAME="local_pg_templates" COMMENT="Saved pages, sections and blocks to reuse in other pages">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="type" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="page, section or block"/>
+        <FIELD NAME="content" TYPE="text" NOTNULL="true" SEQUENCE="false" COMMENT="Html, files as @@PLUGINFILE@@ links to the template file area"/>
+        <FIELD NAME="css" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Css of a page template"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="tusermodified" TYPE="foreign" FIELDS="usermodified" REFTABLE="user" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="typename" UNIQUE="true" FIELDS="type, name"/>
+      </INDEXES>
     </TABLE>
   </TABLES>
 </XMLDB>

@@ -31,14 +31,29 @@ class collectorform {
      * @return string
      */
     public function cform(string $source, LambdaHelper $lambdahelper): string {
+        return $this->render_form(clean_param(trim($source), PARAM_INT));
+    }
+
+    /**
+     * Render a collector form and handle its submission.
+     *
+     * @param int $formid
+     * @param bool $preview only show the form, for the page editor
+     * @return string
+     */
+    public function render_form(int $formid, bool $preview = false): string {
         global $DB, $OUTPUT, $PAGE;
 
-        $formid = clean_param(trim($source), PARAM_INT);
         if (!$formid) {
             return '';
         }
 
         try {
+            if ($preview) {
+                $form = new collector_builder('#', ['id' => $formid, 'contextid' => $PAGE->context->id]);
+                return html_writer::div($form->render(), 'local-pg-collector-form');
+            }
+
             $requireslogin = $DB->get_field('local_pg_collector_forms', 'requireslogin', ['id' => $formid]);
             if ($requireslogin === false) {
                 return '';

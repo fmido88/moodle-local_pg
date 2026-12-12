@@ -53,7 +53,7 @@ class preview extends serve {
         $content = $this->content;
         self::render_content($content);
 
-        $content = format_text($content, $this->contentformat, ['noclean' => true]);
+        $content = blocks\manager::render_placeholders(format_text($content, $this->contentformat, ['noclean' => true]));
 
         // Hack to replace broken files with draft file area as files didn't saved yet.
         $this->formattedcontent = str_replace("\"$CFG->wwwroot/brokenfile.php#", "\"$CFG->wwwroot/draftfile.php", $content);
@@ -74,6 +74,15 @@ class preview extends serve {
         $out = $this->get_formatted_content();
 
         return $OUTPUT->box($out, "generalbox local-pg local-pg-{$this->shortname}");
+    }
+
+    /**
+     * The title of the draft, formatted in the system context as a new page has no context yet.
+     *
+     * @return string
+     */
+    public function get_title(): string {
+        return format_string($this->header, true, ['context' => \context_system::instance()]);
     }
 
     /**

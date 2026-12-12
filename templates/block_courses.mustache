@@ -1,0 +1,45 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_pg/block_courses
+
+    Course cards of the courses block of a page.
+
+    Example context (json):
+    {
+        "columns": 3,
+        "courses": [
+            {"id": 2, "name": "Physics 101", "url": "#", "image": "", "summary": "Mechanics", "category": "Science"}
+        ]
+    }
+}}
+<div class="local-pg-courses row row-cols-1 row-cols-sm-2 row-cols-lg-{{columns}} g-3">
+    {{#courses}}
+    <div class="col">
+        <div class="card h-100 local-pg-course" data-courseid="{{id}}">
+            <a href="{{url}}" class="local-pg-course-image d-block" tabindex="-1" aria-hidden="true">
+                <img src="{{image}}" alt="" class="card-img-top object-fit-cover" style="height: 160px;" loading="lazy">
+            </a>
+            <div class="card-body">
+                {{#category}}<div class="small text-muted mb-1">{{category}}</div>{{/category}}
+                <h3 class="card-title h5"><a href="{{url}}" class="stretched-link text-reset">{{name}}</a></h3>
+                {{#summary}}<p class="card-text small mb-0">{{summary}}</p>{{/summary}}
+            </div>
+        </div>
+    </div>
+    {{/courses}}
+</div>

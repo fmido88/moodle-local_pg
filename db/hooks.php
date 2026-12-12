@@ -40,4 +40,8 @@ $callbacks = [
         'callback' => [\local_pg\hook_callbacks::class, 'secondary_extend'],
         'priority' => 99999,
     ],
+    [
+        'hook'     => core\hook\output\before_standard_footer_html_generation::class,
+        'callback' => [\local_pg\hook_callbacks::class, 'add_to_footer'],
+    ],
 ];

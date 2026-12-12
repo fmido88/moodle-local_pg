@@ -135,36 +135,21 @@ class hook_callbacks {
      * @return void
      */
     public static function add_to_navigation(navigation_node $view, $all = false) {
-        global $DB;
-
         if (!self::is_callback_allowed()) {
             return;
         }
 
-        $visible = helper::PUBLIC;
-
-        if (isloggedin()) {
-            $visible = helper::ALLOW_GUEST;
-
-            if (!isguestuser()) {
-                $visible = helper::REQUIRE_AUTH;
+        $pages = [];
+        foreach (helper::get_menu_pages(helper::get_user_visibility()) as $page) {
+            if (!$all) {
+                if ($view instanceof \core\navigation\views\primary && empty($page->pnav)) {
+                    continue;
+                } else if ($view instanceof \core\navigation\views\secondary && empty($page->snav)) {
+                    continue;
+                }
             }
+            $pages[$page->id] = $page;
         }
-        $params = ['visibility' => $visible];
-        $sql    = 'SELECT id, parent, shortname, header, path, visible
-                FROM {local_pg_pages}
-                WHERE visible <= :visibility';
-
-        if (!$all) {
-            if ($view instanceof \core\navigation\views\primary) {
-                $sql .= ' AND pnav = 1';
-            } else if ($view instanceof \core\navigation\views\secondary) {
-                $sql .= ' AND snav = 1';
-            }
-        }
-
-        $sql .= ' ORDER BY parent ASC, path ASC';
-        $pages = $DB->get_records_sql($sql, $params);
 
         $currentspotted = false;
         // phpcs:ignore moodle.Commenting.InlineComment.DocBlock
@@ -188,7 +173,7 @@ class hook_callbacks {
                     'page-' . $serve->get_page_shortname()
                 );
 
-                if (!$currentspotted && self::is_current($page->shortname)) {
+                if (!$currentspotted && self::is_current($page)) {
                     $currentspotted = true;
                     $nodes[$page->id]->make_active();
                 }
@@ -198,7 +183,10 @@ class hook_callbacks {
 
         foreach ($pages as $k => $page) {
             if (isset($nodes[$page->parent])) {
-                $serve = serve::make($page->id, false);
+                $serve = new serve($page, false);
+                if (!$serve->is_visible()) {
+                    continue;
+                }
                 $node  = $nodes[$page->parent]->add(
                     $serve->get_title(),
                     $serve->get_page_url(),
@@ -207,7 +195,7 @@ class hook_callbacks {
                     'page-' . $page->shortname
                 );
 
-                if (!$currentspotted && self::is_current($page->shortname)) {
+                if (!$currentspotted && self::is_current($page)) {
                     $currentspotted = true;
                     $node->make_active();
                 }
@@ -217,55 +205,54 @@ class hook_callbacks {
     }
 
     /**
-     * Add pages links to footer.
+     * Add pages links to footer, when enabled in the plugin settings.
      * @param  \core\hook\output\before_standard_footer_html_generation $hook
      * @return void
      */
-    public function add_to_footer(\core\hook\output\before_standard_footer_html_generation $hook) {
+    public static function add_to_footer(\core\hook\output\before_standard_footer_html_generation $hook): void {
         global $PAGE;
 
-        if (!self::is_callback_allowed()) {
+        if (!self::is_callback_allowed() || !get_config('local_pg', 'footerlinks')) {
             return;
         }
 
-        $widget   = new footer();
+        $widget = new footer();
+        if (!$widget->has_pages()) {
+            return;
+        }
         $renderer = $PAGE->get_renderer('local_pg');
         $hook->add_html($renderer->render($widget));
     }
 
     /**
-     * Check if the shortname of the page passed is already the current page.
-     * @param  string $shortname
+     * Check if the page is the one being viewed.
+     * @param  \stdClass $page {id, shortname}
+     * @param  ?string   $fullme the current url, $FULLME by default
      * @return bool
      */
-    protected static function is_current($shortname) {
-        global $FULLME, $DB;
+    public static function is_current(\stdClass $page, ?string $fullme = null): bool {
+        global $FULLME;
 
-        $current = new \moodle_url($FULLME);
-        $path    = $current->get_path();
+        $current = new \moodle_url($fullme ?? $FULLME ?? '/');
+        $path    = rtrim(str_replace('\\', '/', $current->get_path()), '/');
+        $base    = rtrim((new \moodle_url('/'))->get_path(), '/');
 
-        if ($pos = strpos('.php/', $path)) {
-            $arg = substr($path, $pos + 5);
-
-            if ($arg == $shortname) {
-                return true;
+        // The slash argument of index.php or p.php, or the routed url /local_pg/{shortname}.
+        $patterns = ['/local/pg/index.php/', '/local/pg/p.php/', '/local_pg/', '/r.php/local_pg/'];
+        foreach ($patterns as $pattern) {
+            $prefix = $base . $pattern;
+            if (str_starts_with($path, $prefix)) {
+                $args = explode('/', substr($path, \strlen($prefix)));
+                return end($args) === $page->shortname;
             }
         }
 
-        $id = $DB->get_field('local_pg_pages', 'id', ['shortname' => $shortname]);
-
-        if (!$id) {
-            return false;
-        }
-
-        if (strpos('local/pg/index.php', $path) !== false || strpos('local/pg/p.php', $path) !== false) {
-            if ($id == $current->get_param('page')) {
-                return true;
+        if ($path === $base . '/local/pg/index.php' || $path === $base . '/local/pg/p.php') {
+            if (($shortname = $current->get_param('shortname')) !== null) {
+                return $shortname === $page->shortname;
             }
-
-            if ($id == $current->get_param('id')) {
-                return true;
-            }
+            $id = $current->get_param('id') ?? $current->get_param('page');
+            return $id !== null && (int)$id === (int)$page->id;
         }
 
         return false;

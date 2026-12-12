@@ -71,6 +71,14 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_pg_templates',
+            [
+                'usermodified' => 'privacy:metadata:local_pg_templates:usermodified',
+            ],
+            'privacy:metadata:local_pg_templates'
+        );
+
+        $collection->add_database_table(
             'local_pg_collector_data',
             [
                 'userid'         => 'privacy:metadata:local_pg_collector_data:userid',

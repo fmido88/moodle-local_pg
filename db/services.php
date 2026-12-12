@@ -34,17 +34,39 @@ $functions = [
         'type'       => 'read',
         'ajax'       => true,
     ],
-    'local_pg_get_sample' => [
-        'classname'  => local_pg\external\load_samples::class,
-        'methodname' => 'load',
-        'type'       => 'read',
-        'ajax'       => true,
-    ],
     'local_pg_get_forms_list' => [
         'classname'  => local_pg\external\collector_forms::class,
         'methodname' => 'get_forms_list',
         'type'       => 'read',
         'ajax'       => true,
+    ],
+    'local_pg_save_content' => [
+        'classname'    => local_pg\external\save_content::class,
+        'description'  => 'Save the page content from the visual editor.',
+        'type'         => 'write',
+        'ajax'         => true,
+        'capabilities' => 'local/pg:edit',
+    ],
+    'local_pg_render_block' => [
+        'classname'    => local_pg\external\render_block::class,
+        'description'  => 'Render a Moodle block of a page for the visual editor.',
+        'type'         => 'read',
+        'ajax'         => true,
+        'capabilities' => 'local/pg:edit',
+    ],
+    'local_pg_analyse_draft' => [
+        'classname'    => local_pg\external\analyse_draft::class,
+        'description'  => 'SEO score of the unsaved content of the visual editor.',
+        'type'         => 'read',
+        'ajax'         => true,
+        'capabilities' => 'local/pg:edit',
+    ],
+    'local_pg_save_template' => [
+        'classname'    => local_pg\external\save_template::class,
+        'description'  => 'Save a page, a section or a block of the visual editor as a template.',
+        'type'         => 'write',
+        'ajax'         => true,
+        'capabilities' => 'local/pg:managetemplates',
     ],
 ];
 

@@ -84,6 +84,114 @@ class helper {
     protected static $layoutstrings;
 
     /**
+     * Purge the cached data of pages after any of them changed.
+     *
+     * The cache of pages is shared by every user, so every writer of local_pg_pages
+     * or local_pg_langs must call this.
+     *
+     * @param string|null ...$shortnames shortnames of the changed pages, the old one too after a rename
+     * @return void
+     */
+    public static function purge_caches(?string ...$shortnames): void {
+        $cache = \cache::make('local_pg', 'pages');
+        foreach (array_unique(array_filter($shortnames)) as $shortname) {
+            $cache->delete($shortname);
+        }
+        \cache::make('local_pg', 'navigation')->purge();
+        serve::reset_static_cache();
+
+        // The meta tags computed by theme_seo from the page.
+        if (class_exists(\theme_seo\seo::class) && method_exists(\theme_seo\seo::class, 'purge_cache')) {
+            \theme_seo\seo::purge_cache();
+        }
+    }
+
+    /**
+     * Split keywords written by an editor, separated by commas (Arabic ones too) or new lines.
+     * @param string $keywords
+     * @return string[] trimmed and unique, in the same order
+     */
+    public static function split_keywords(string $keywords): array {
+        $parts = preg_split('/[,\x{060C}\n]+/u', $keywords);
+        $parts = array_map(fn($part) => trim(preg_replace('/\s+/u', ' ', $part)), $parts);
+        return array_values(array_unique(array_filter($parts, fn($part) => $part !== '')));
+    }
+
+    /**
+     * The pages that may be shown to a user with this visibility level, for menus.
+     *
+     * Read from the cache, the caller still has to check {@see serve::is_visible()}.
+     * The header is already the one of the current language, so the rows can be passed
+     * to {@see serve} without loading the translations again.
+     *
+     * @param int $visibility one of PUBLIC, ALLOW_GUEST or REQUIRE_AUTH
+     * @return stdClass[] {id, parent, shortname, header, path, visible, pnav, snav, layout, multilangloaded}
+     *                    sorted by parent and path
+     */
+    public static function get_menu_pages(int $visibility): array {
+        global $DB;
+        $lang  = current_language();
+        $cache = \cache::make('local_pg', 'navigation');
+        $key   = 'v' . $visibility . '_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $lang);
+        $rows  = $cache->get($key);
+
+        if ($rows === false) {
+            $pages = $DB->get_records_select(
+                'local_pg_pages',
+                'visible <= :visibility',
+                ['visibility' => $visibility],
+                'parent ASC, path ASC, id ASC',
+                'id, parent, shortname, header, path, visible, pnav, snav, layout'
+            );
+
+            if ($pages) {
+                // The same choice as serve::load_current_lang_content(): the exact language first.
+                $strman = get_string_manager();
+                $langs  = array_unique([...$strman->get_language_dependencies($lang), $lang]);
+                [$langin, $params] = $DB->get_in_or_equal($langs, SQL_PARAMS_NAMED);
+                $translations = $DB->get_records_select(
+                    'local_pg_langs',
+                    "lang $langin AND header IS NOT NULL",
+                    $params,
+                    'id DESC',
+                    'id, pageid, lang, header'
+                );
+                $exact = [];
+                foreach ($translations as $translation) {
+                    if (trim((string)$translation->header) === '' || !isset($pages[$translation->pageid])
+                            || isset($exact[$translation->pageid])) {
+                        continue;
+                    }
+                    $pages[$translation->pageid]->header = $translation->header;
+                    if ($translation->lang === $lang) {
+                        $exact[$translation->pageid] = true;
+                    }
+                }
+            }
+
+            $rows = [];
+            foreach ($pages as $page) {
+                $page->multilangloaded = true;
+                $rows[] = (array)$page;
+            }
+            $cache->set($key, $rows);
+        }
+
+        return array_map(fn($row) => (object)$row, $rows);
+    }
+
+    /**
+     * The visibility level of the current user.
+     * @return int
+     */
+    public static function get_user_visibility(): int {
+        if (!isloggedin()) {
+            return self::PUBLIC;
+        }
+        return isguestuser() ? self::ALLOW_GUEST : self::REQUIRE_AUTH;
+    }
+
+    /**
      * Get the visibility options.
      * @return string[]
      */
@@ -161,10 +269,10 @@ class helper {
         ];
 
         foreach ($pages as $page) {
+            // The stored path already ends with the shortname.
             if (empty($page->path)) {
-                $page->path = '/';
+                $page->path = '/' . $page->shortname;
             }
-            $page->path .= $page->shortname;
             $options[$page->id] = '(' . $page->path . ') ' . $page->header;
         }
 
@@ -181,11 +289,15 @@ class helper {
     public static function format_page_path(stdClass &$data) {
         global $DB;
         $path     = "\\{$data->shortname}";
-        $parentid = $data->parent;
+        $parentid = (int)($data->parent ?? 0);
+        // Guard against a page being its own ancestor.
+        $visited  = empty($data->id) ? [] : [(int)$data->id => true];
 
-        while ($parentid && ($parent = $DB->get_record('local_pg_pages', ['id' => $data->parent], 'shortname, path, parent'))) {
+        while ($parentid && !isset($visited[$parentid])
+                && ($parent = $DB->get_record('local_pg_pages', ['id' => $parentid], 'id, shortname, parent'))) {
+            $visited[$parentid] = true;
             $path     = "\\{$parent->shortname}" . $path;
-            $parentid = $parent->parent;
+            $parentid = (int)$parent->parent;
         }
 
         $data->path = $path;
@@ -212,6 +324,7 @@ class helper {
             }
         }
         $tr->allow_commit();
+        self::purge_caches(...array_column($pages, 'shortname'));
     }
 
     /**
@@ -295,6 +408,7 @@ class helper {
             $support->pnav          = 0;
             $support->snav          = 0;
             $support->id            = $DB->insert_record('local_pg_pages', $support);
+            self::purge_caches($support->shortname);
         }
 
         return $support;

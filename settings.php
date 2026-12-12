@@ -27,3 +27,16 @@ defined('MOODLE_INTERNAL') || die();
 
 $pagesurl = new moodle_url('/local/pg/pages_admin.php');
 $ADMIN->add('reports', new admin_externalpage('local_pg_pages', get_string('pages', 'local_pg'), $pagesurl, 'local/pg:viewhidden'));
+$ADMIN->add('appearance', new admin_externalpage('local_pg_templates', get_string('templates', 'local_pg'),
+    new moodle_url('/local/pg/templates.php'), 'local/pg:managetemplates'));
+
+if ($hassiteconfig) {
+    $settings = new admin_settingpage('local_pg', get_string('pluginname', 'local_pg'));
+    $settings->add(new admin_setting_configcheckbox(
+        'local_pg/footerlinks',
+        get_string('footerlinks', 'local_pg'),
+        get_string('footerlinks_desc', 'local_pg'),
+        0
+    ));
+    $ADMIN->add('localplugins', $settings);
+}

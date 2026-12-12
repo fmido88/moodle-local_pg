@@ -63,7 +63,7 @@ function xmldb_local_pg_upgrade($oldversion) {
         }
 
         // Page savepoint reached.
-        upgrade_plugin_savepoint(true, 2025020200, 'local', 'page');
+        upgrade_plugin_savepoint(true, 2025020200, 'local', 'pg');
     }
 
     if ($oldversion < 2026090800) {
@@ -119,6 +119,53 @@ function xmldb_local_pg_upgrade($oldversion) {
 
         // Pg savepoint reached.
         upgrade_plugin_savepoint(true, 2026090800, 'local', 'pg');
+    }
+
+    if ($oldversion < 2026121100) {
+        // Page meta fields for search engines and social shares.
+        $fields = [
+            'local_pg_pages' => [
+                new xmldb_field('metadescription', XMLDB_TYPE_TEXT, null, null, null, null, null, 'path'),
+                new xmldb_field('metakeywords', XMLDB_TYPE_CHAR, '1333', null, null, null, null, 'metadescription'),
+                new xmldb_field('metaimage', XMLDB_TYPE_CHAR, '1333', null, null, null, null, 'metakeywords'),
+            ],
+            'local_pg_langs' => [
+                new xmldb_field('metadescription', XMLDB_TYPE_TEXT, null, null, null, null, null, 'contentformat'),
+                new xmldb_field('metakeywords', XMLDB_TYPE_CHAR, '1333', null, null, null, null, 'metadescription'),
+            ],
+        ];
+        foreach ($fields as $tablename => $tablefields) {
+            $table = new xmldb_table($tablename);
+            foreach ($tablefields as $field) {
+                if (!$dbman->field_exists($table, $field)) {
+                    $dbman->add_field($table, $field);
+                }
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026121100, 'local', 'pg');
+    }
+
+    if ($oldversion < 2026121200) {
+        // Saved pages, sections and blocks to reuse in other pages.
+        $table = new xmldb_table('local_pg_templates');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('name', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('type', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('content', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
+        $table->add_field('css', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('tusermodified', XMLDB_KEY_FOREIGN, ['usermodified'], 'user', ['id']);
+        $table->add_index('typename', XMLDB_INDEX_UNIQUE, ['type', 'name']);
+
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        upgrade_plugin_savepoint(true, 2026121200, 'local', 'pg');
     }
     return true;
 }

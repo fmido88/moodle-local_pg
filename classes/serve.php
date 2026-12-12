@@ -196,6 +196,12 @@ class serve implements cacheable_object {
     public string $pre = '';
 
     /**
+     * The meta data of the page in the current language, see get_meta().
+     * @var array|null
+     */
+    protected ?array $meta = null;
+
+    /**
      * array of cached instances.
      * @var self[]
      */
@@ -226,6 +232,13 @@ class serve implements cacheable_object {
         if (is_object($page)) {
             foreach ($page as $key => $value) {
                 if (property_exists($this, $key)) {
+                    // Text columns (css, js...) may be null in the database.
+                    if ($value === null) {
+                        $type = (new \ReflectionProperty($this, $key))->getType();
+                        if ($type instanceof \ReflectionNamedType && !$type->allowsNull() && $type->getName() === 'string') {
+                            $value = '';
+                        }
+                    }
                     $this->$key = $value;
                 }
             }
@@ -377,6 +390,13 @@ class serve implements cacheable_object {
     }
 
     /**
+     * Forget the instances made during this request, after a page changed.
+     */
+    public static function reset_static_cache(): void {
+        static::$cached = [];
+    }
+
+    /**
      * Make an instance of this class.
      * @param  ?int  $pageid
      * @param  bool  $loadcontent load the page content, js, css or not
@@ -436,7 +456,10 @@ class serve implements cacheable_object {
 
         $instance = new self($pageid, $loadcontent);
 
-        $cache->set($shortname, $instance);
+        // The cache is shared, a url naming no page must not fill it.
+        if ($instance->page_exists()) {
+            $cache->set($shortname, $instance);
+        }
 
         $instance->load_current_lang_content(!$loadcontent);
 
@@ -635,7 +658,7 @@ class serve implements cacheable_object {
 
         if (empty($this->args)) {
 
-            if ($path = stristr($ME, '/local/pg/')) {
+            if ($path = stristr((string) $ME, '/local/pg/')) {
                 if (!$id = optional_param('id', null, PARAM_INT)) {
                     $id = optional_param('page', null, PARAM_INT);
                 }
@@ -684,6 +707,80 @@ class serve implements cacheable_object {
             $this->load_current_lang_content(true);
         }
         return format_string($this->header, true, ['context' => $this->get_page_context()]);
+    }
+
+    /**
+     * The meta data set for the page, in the current language when translated.
+     *
+     * Used by theme_seo for the description, keywords and share image tags.
+     *
+     * @return array{description: string, keywords: string[], image: ?string} plain texts and an absolute image url
+     */
+    public function get_meta(): array {
+        global $DB;
+
+        if ($this->meta !== null) {
+            return $this->meta;
+        }
+
+        $meta = ['description' => '', 'keywords' => [], 'image' => null];
+        if (!$this->page_exists() || empty($this->id)) {
+            return $this->meta = $meta;
+        }
+
+        $record = $DB->get_record('local_pg_pages', ['id' => $this->id], 'id, metadescription, metakeywords, metaimage');
+        if (!$record) {
+            return $this->meta = $meta;
+        }
+
+        $description = (string)$record->metadescription;
+        $keywords    = (string)$record->metakeywords;
+
+        // A translation replaces each text it has.
+        $lang = current_language();
+        $langs = array_unique([...get_string_manager()->get_language_dependencies($lang), $lang]);
+        [$langin, $params] = $DB->get_in_or_equal($langs, SQL_PARAMS_NAMED);
+        $translations = $DB->get_records_select(
+            'local_pg_langs',
+            "pageid = :pageid AND lang $langin",
+            ['pageid' => $this->id] + $params,
+            'id ASC',
+            'id, lang, metadescription, metakeywords'
+        );
+        // Dependencies first, then the exact language.
+        uasort($translations, fn($a, $b) => ($a->lang === $lang) <=> ($b->lang === $lang));
+        foreach ($translations as $translation) {
+            if (trim((string)$translation->metadescription) !== '') {
+                $description = $translation->metadescription;
+            }
+            if (trim((string)$translation->metakeywords) !== '') {
+                $keywords = $translation->metakeywords;
+            }
+        }
+
+        $meta['description'] = trim(preg_replace('/\s+/u', ' ', $description));
+        $meta['keywords'] = helper::split_keywords($keywords);
+
+        $image = trim((string)$record->metaimage);
+        if ($image !== '') {
+            global $CFG;
+            require_once($CFG->libdir . '/filelib.php');
+            $image = file_rewrite_pluginfile_urls(
+                $image,
+                'pluginfile.php',
+                $this->get_page_context()->id,
+                'local_pg',
+                helper::CONTENT_FILEAREA,
+                $this->id
+            );
+            try {
+                $meta['image'] = (new url($image))->out(false);
+            } catch (\moodle_exception $e) {
+                debugging("Invalid share image of page {$this->id}: {$e->getMessage()}", DEBUG_DEVELOPER);
+            }
+        }
+
+        return $this->meta = $meta;
     }
 
     /**
@@ -791,7 +888,11 @@ class serve implements cacheable_object {
         self::render_content($content);
 
         $options = ['context' => $this->get_page_context(), 'noclean' => true];
-        $this->formattedcontent = format_text($content, $this->contentformat, $options);
+        $this->formattedcontent = blocks\manager::render_placeholders(
+            format_text($content, $this->contentformat, $options),
+            false,
+            $this->get_output_renderer()
+        );
 
         return $this->pre . $this->formattedcontent . $this->after;
     }
@@ -1112,6 +1213,16 @@ class serve implements cacheable_object {
                     get_string('editpage', 'local_pg'),
                     'get',
                     ['type' => single_button::BUTTON_WARNING]
+                );
+                $designurl = new url('/local/pg/design.php', ['id' => $this->id]);
+                if (!empty($this->langid)) {
+                    $designurl->param('lang', current_language());
+                }
+                echo $output->single_button(
+                    $designurl,
+                    get_string('visualeditor', 'local_pg'),
+                    'get',
+                    ['type' => single_button::BUTTON_PRIMARY]
                 );
                 $hasbuttons = true;
             }

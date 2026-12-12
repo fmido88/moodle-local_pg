@@ -28,7 +28,12 @@ use local_pg\preview;
 require('../../config.php');
 
 require_login();
-confirm_sesskey();
+
+// The draft content is rendered without cleaning: only a post of the editor itself, with its sesskey, is accepted.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    throw new \core\exception\moodle_exception('invalidrequest', 'error');
+}
+require_sesskey();
 
 $id = optional_param('id', null, PARAM_INT);
 if ($id) {
@@ -42,15 +47,31 @@ if (empty($context)) {
     require_capability('local/pg:edit', $context);
 }
 
+// A new page has no id, and may have no name or content yet: preview what is there.
 $params = [
-    'shortname'     => required_param('shortname', PARAM_ALPHANUMEXT),
-    'header'        => required_param('header', PARAM_TEXT),
-    'content'       => required_param('content', PARAM_RAW_TRIMMED),
-    'contentformat' => required_param('contentformat', PARAM_INT),
+    'shortname'     => optional_param('shortname', 'preview', PARAM_ALPHANUMEXT) ?: 'preview',
+    'header'        => optional_param('header', '', PARAM_TEXT),
+    'content'       => optional_param('content', '', PARAM_RAW_TRIMMED),
+    'contentformat' => optional_param('contentformat', FORMAT_HTML, PARAM_INT),
     'css'           => optional_param('css', '', PARAM_RAW),
     'js'            => optional_param('js', '', PARAM_RAW),
-    'layout'        => required_param('layout', PARAM_ALPHA),
+    'layout'        => optional_param('layout', 'standard', PARAM_ALPHA) ?: 'standard',
 ];
+
+// A new page started from a template: its editor is hidden, so the template is the content.
+$template = optional_param('template', '', PARAM_RAW_TRIMMED);
+if ($template !== '' && !$id) {
+    if (!\local_pg\templates::can_use()) {
+        throw new \core\exception\moodle_exception('nopermissions', 'error', '', get_string('templates', 'local_pg'));
+    }
+    if ($resolved = \local_pg\templates::resolve($template)) {
+        $params['content'] = $resolved['html'];
+        $params['contentformat'] = FORMAT_HTML;
+        if (trim($params['css']) === '' && !empty($resolved['css'])) {
+            $params['css'] = $resolved['css'];
+        }
+    }
+}
 
 if (!empty($params['css']) && !helper::validate_css($params['css'])) {
     die('Not a valid css code.');
@@ -60,8 +81,8 @@ if (!empty($params['js']) && !helper::validate_js($params['js'])) {
     die('Not a valid js code.');
 }
 
-$url = new moodle_url('/local/pg/preview.php', $params);
-$PAGE->set_url($url);
+$PAGE->set_url(new moodle_url('/local/pg/preview.php', $id ? ['id' => $id] : []));
+$PAGE->set_cacheable(false);
 $PAGE->set_context(context_system::instance());
 
 $preview = new preview($params);

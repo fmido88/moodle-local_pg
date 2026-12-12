@@ -1,0 +1,122 @@
+# Changelog
+
+All notable changes of **local_pg** (page builder) and its companion theme **theme_seo** are listed here,
+newest first. Versions follow `version.php` of each plugin. Moodle 5.2.
+
+The work is done in phases. Every phase ships PHPUnit and Behat tests.
+
+## Unreleased (after local_pg 1.6.0)
+
+### Fixed
+- **Preview of a page that is not saved yet.** Pressing *Preview* on the Add page form no longer needs
+  a page id or page context: the title is formatted in the system context, and the name, title, layout and
+  content may be empty while the draft is previewed.
+- **Preview of a new page started from a template.** The content editor is hidden when a template is
+  chosen, so the chosen template is sent with the preview request and rendered as the content
+  (with its CSS when the page CSS is empty). It needs the permission to use templates.
+- **Preview window size.** The preview modal now uses 95% of the window width and height, with no
+  padding, and the frame fills it. Before, it was a small 16:9 box.
+
+### Added
+- More built-in templates (all text from language strings, so they can be translated):
+  - Sections: Testimonials, Frequently asked questions, Numbers, Pricing plans, Team, Contact us.
+  - Blocks: Callout box, Quote, Button.
+  - Pages: Contact us, Frequently asked questions, Pricing, Coming soon.
+- PHPUnit: every string token of every built-in template must have a language string; preview of a new page.
+- Behat: preview of a new page started from a template, and the preview is large.
+
+## local_pg 1.6.0 (2026121200) - Phase 6, templates
+
+### Added
+- Table `local_pg_templates` (name, type `page|section|block`, content, css, user and times) with a unique
+  index on type and name. Saving with the same type and name replaces the template.
+- Capability `local/pg:managetemplates` (manager by default, risk config and XSS) to save, rename and
+  delete templates. Anyone who can add or edit pages can use them.
+- **Save as template** in the visual editor: the "Save as reusable" button opens a dialog (name and
+  type: section, block or page), and the top bar has a "Save as template" button for the whole page.
+- Saved and built-in templates in the Sections and Blocks panels of the editor, each with a generated
+  preview image. Moodle blocks inside a template (like the course list) render when it is inserted.
+- **Start from template** list on the Add page form (hides the content editor).
+- **Page templates** admin page (Site administration > Appearance) with rename and delete.
+- Files of a template are kept in the system context (file area `template`) and copied into the page
+  when the template is used, so a page keeps its images when the template is deleted.
+  The same copying now applies when pasting content from another page; files of pages the user cannot
+  see are not copied (`local_pg\files::import`).
+- Built-in templates: `samples/{type}_{key}.html` with `[[str:x]]` tokens replaced by the string
+  `builtin_x`. Included: Welcome banner, Three features, Course list, Call to action, About us page,
+  Landing page.
+- Web service `local_pg_save_template`. Privacy metadata for the new table.
+- Tests: `templates_test.php` (9 tests) and `templates.feature` (3 scenarios).
+
+### Changed
+- `vvvebjs/libs/builder/builder.js`: the "+" button of the sections list calls an optional `afterDrop`
+  of the section (marked "local_pg", listed in `vvvebjs/readme_moodle.txt`), so blocks render.
+- Editor content cleaning moved to `Vvveb.localPgClean`, now also cleaning the root element.
+
+### Removed
+- The old "samples" feature (`local_pg_get_sample`, `load_samples`, `load-sample.js`). It never worked:
+  a typo in a path, a web service name that did not match its JavaScript, and an empty sample.
+
+## local_pg 1.5.0 (2026121100) - Phase 5, full editor and page meta
+
+### Added
+- Meta fields per page: description, keywords and share image (description and keywords per language),
+  read by theme_seo through `serve::get_meta()`.
+- Moodle blocks in pages as empty placeholders (`data-local-pg-block`), filled by `blocks\manager`
+  (never mustache sections).
+- Class based Bootstrap properties in the editor (`local_pg_components.js`) instead of the style tab.
+- SEO panel in the editor (`local_pg_seo.js`) with live score, search result and social share previews,
+  using the web service `local_pg_analyse_draft` (nothing is stored).
+- Footer links to pages behind the setting `local_pg/footerlinks` (off by default).
+
+### Changed
+- Pages cache is application wide; every writer calls `helper::purge_caches()` (this also purges the
+  theme_seo cache). Navigation and footer rows are cached in a `navigation` definition.
+- `preview.php` accepts only a POST with a valid sesskey.
+
+## local_pg 1.x (Phase 4) - visual editor
+
+### Added
+- Visual editor based on a trimmed fork of VvvebJS in `vvvebjs/` with a Bootstrap 5 and Moodle
+  component set (`design.php`).
+- `canvas.php` renders the page in its real selected layout; only the content wrapper is editable.
+- Saving through the web service `local_pg_save_content`, with the sesskey. Media through `editor_files.php`.
+- The Arabic (RTL) canvas is supported.
+
+## theme_seo 3.0.0 (2026121000) - Phases 2 and 3
+
+### Added
+- Server side SEO analyzer replacing the English-only library: check classes in `classes/analysis/checks`
+  (title and description length, keyword in title, description, headings and intro, keyword density,
+  secondary keywords, headings, image alt text, links, readability, content length, canonical, indexable,
+  social tags, structured data, accessibility, performance), with Arabic normalization.
+- Analysis runs on demand only, never on normal page views. Results are stored in `theme_seo_analysis`.
+- Site report page, scheduled sitemap and crawl tasks, optional Google PageSpeed Insights (API key setting,
+  public URLs only).
+- Extra robots directives per page, and robots.txt rules as a setting (existing rules kept without the
+  sitemap line).
+
+### Fixed
+- Bugs and performance problems of the earlier theme code (Phase 2).
+
+## local_pg - Phase 1, security and links
+
+### Fixed
+- Security hardening of the plugin and a link checker. (Phase 1 was done in an earlier session; the
+  details of this entry are less complete than the later ones.)
+
+## Earlier
+
+- 2026090800: tables `local_pg_collector_forms` and `local_pg_collector_data` (form collector).
+- 2025020200: table `local_pg_langs` (page translations).
+- theme_seo 2026041201: `contextid`, `insitemap`, `schema_markup`, `usermodified` and time fields.
+
+## Known limitations
+
+- Users who can edit only some pages (no site wide page permission) can list templates in the editor but
+  see their images only after the page is saved.
+- Adding a section with the "+" button of the editor cannot be undone (VvvebJS behaviour).
+- Page templates inserted inside the editor come wrapped in `div.local-pg-template`.
+- Built-in template texts are English unless the language pack translates the `builtin_*` strings.
+- The Behat suite on Windows can fail at a random step because of a Moodle core cache file race
+  (`cachestore_file` rename); each scenario passes alone.

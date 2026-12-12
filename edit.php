@@ -89,11 +89,9 @@ if ($data = $form->get_data()) {
     $data->pnav ??= 0;
     $data->snav ??= 0;
 
-    $cache = cache::make('local_pg', 'pages');
-
     if (!empty($data->id)) {
-
-        $cache->delete($page->shortname);
+        // A renamed page must leave the cache under its old name too.
+        helper::purge_caches($page->shortname);
 
         $data->timemodified = time();
         $data->usermodified = $USER->id;
@@ -164,22 +162,33 @@ if ($data = $form->get_data()) {
 
         // Update to insert the contents.
         $context = local_pg\context\page::instance($record->id);
-        $data = file_postupdate_standard_editor(
-            $data,
-            'content',
-            $options,
-            $context,
-            'local_pg',
-            helper::CONTENT_FILEAREA,
-            $record->id
-        );
+        $template = !empty($data->template) ? local_pg\templates::resolve($data->template) : null;
+        if (!$template) {
+            $data = file_postupdate_standard_editor(
+                $data,
+                'content',
+                $options,
+                $context,
+                'local_pg',
+                helper::CONTENT_FILEAREA,
+                $record->id
+            );
+        } else {
+            // Start from a template (the hidden editor is not sent): its html with its files copied to the page.
+            $html = local_pg\files::import($template['html'], $context->id, helper::CONTENT_FILEAREA, $record->id);
+            $data->content = file_rewrite_pluginfile_urls($html, 'pluginfile.php', $context->id, 'local_pg',
+                helper::CONTENT_FILEAREA, $record->id, ['reverse' => true]);
+            $data->contentformat = FORMAT_HTML;
+            if (trim((string)$data->css) === '' && !empty($template['css'])) {
+                $data->css = $template['css'];
+            }
+        }
         $data->id = $record->id;
 
         $DB->update_record('local_pg_pages', $data);
     }
 
-    // Just in case.
-    $cache->delete($data->shortname);
+    helper::purge_caches($data->shortname);
 
     redirect(new moodle_url('/local/pg/index.php/' . $data->shortname));
 }

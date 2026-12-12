@@ -17,9 +17,9 @@
     <repository>https://github.com/beautifier/js-beautify/</repository>
   </library>
   <library>
-    <location>vvveb</location>
+    <location>vvvebjs</location>
     <name>VvvebJs</name>
-    <description>Drag and drop website builder used as the engine of the page editor.</description>
+    <description>Drag and drop website builder used as the engine of the visual page editor (trimmed copy, see vvvebjs/readme_moodle.txt).</description>
     <version>2.0.9</version>
     <license>Apache-2.0</license>
     <licenseversion>2.0</licenseversion>

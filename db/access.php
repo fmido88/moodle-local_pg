@@ -88,6 +88,14 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
+    'local/pg:managetemplates' => [
+        'riskbitmask' => RISK_CONFIG | RISK_XSS,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => [
+            'manager' => CAP_ALLOW,
+        ],
+    ],
     'local/pg:viewhidden' => [
         'captype' => 'read',
         'contextlevel' => local_pg\context\page::LEVEL,

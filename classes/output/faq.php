@@ -327,6 +327,7 @@ class faq implements \renderable, \templatable {
             $faqpage->pnav          = 0;
             $faqpage->snav          = 0;
             $faqpage->id            = $DB->insert_record('local_pg_pages', $faqpage);
+            \local_pg\helper::purge_caches($faqpage->shortname);
         }
         $this->record = $faqpage;
 

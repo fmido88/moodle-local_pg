@@ -46,6 +46,7 @@ function local_pg_pluginfile($course, $cm, $context, $filearea, $args, $forcedow
         helper::CUSTOMLANG_FILEAREA,
         helper::FAQ_A_FILEAREA,
         helper::FAQ_Q_FILEAREA,
+        \local_pg\templates::FILEAREA,
     ];
 
     if (!in_array($filearea, $allowedareas)) {
@@ -54,6 +55,17 @@ function local_pg_pluginfile($course, $cm, $context, $filearea, $args, $forcedow
 
     $filename = array_pop($args);
     $itemid   = array_pop($args);
+
+    // The files of saved templates, for the page editors.
+    if ($filearea === \local_pg\templates::FILEAREA) {
+        if ($context->contextlevel != CONTEXT_SYSTEM || !\local_pg\templates::can_use()) {
+            send_file_not_found();
+        }
+        if ($file = $fs->get_file($context->id, 'local_pg', $filearea, $itemid, '/', $filename)) {
+            send_stored_file($file, 0, 0, $forcedownload, $options);
+        }
+        send_file_not_found();
+    }
 
     // Serve files only to users who can see the page (and the faq entry) they belong to.
     if (!helper::can_view_page_file($context, $filearea, (int)$itemid)) {

@@ -38,24 +38,23 @@ class footer implements renderable, templatable {
      * Prepare pages to be displayed in footer
      */
     public function __construct() {
-        global $DB;
-        $visible = helper::PUBLIC;
-        if (isloggedin()) {
-            $visible = helper::ALLOW_GUEST;
-            if (!isguestuser()) {
-                $visible = helper::REQUIRE_AUTH;
-            }
-        }
-
-        $pages = $DB->get_records_select('local_pg_pages', "visible <= :vis", ['vis' => $visible], 'parent ASC', 'id');
         $this->pages = [];
-        foreach ($pages as $page) {
-            $serve = serve::make($page->id, false);
+        foreach (helper::get_menu_pages(helper::get_user_visibility()) as $page) {
+            $serve = new serve($page, false);
             if ($serve->is_visible()) {
                 $this->pages[$page->id] = $serve;
             }
         }
     }
+
+    /**
+     * Whether there is any page to show.
+     * @return bool
+     */
+    public function has_pages(): bool {
+        return !empty($this->pages);
+    }
+
     /**
      * Summary of export_for_template
      * @param \core\output\renderer_base $output
@@ -71,7 +70,8 @@ class footer implements renderable, templatable {
                     'children'    => [],
                     'haschildren' => false,
                 ];
-            } else {
+            } else if (isset($this->pages[$page->parent]) && empty($this->pages[$page->parent]->parent)) {
+                // Children of hidden pages are skipped, rows are sorted so the parent comes first.
                 $context['pages'][$page->parent]['children'][] = [
                     'url'  => $page->get_page_url(),
                     'name' => $page->get_title(),

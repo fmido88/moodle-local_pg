@@ -121,7 +121,18 @@ class page_edit extends \moodleform {
             $editoroptions['context'] = $context;
         }
 
+        // A new page can start from a template instead of the editor content.
+        if (empty($this->_customdata['id'])) {
+            $toptions = ['' => get_string('nostarttemplate', 'local_pg')] + \local_pg\templates::get_page_options();
+            $mform->addElement('select', 'template', get_string('starttemplate', 'local_pg'), $toptions);
+            $mform->addHelpButton('template', 'starttemplate', 'local_pg');
+            $mform->setType('template', PARAM_RAW_TRIMMED);
+        }
+
         $mform->addElement('editor', 'content_editor', get_string('content', 'local_pg'), [], $editoroptions);
+        if (empty($this->_customdata['id'])) {
+            $mform->hideIf('content_editor', 'template', 'neq', '');
+        }
 
         // Css editor.
         $mform->addElement('textarea', 'css', get_string('css', 'local_pg'), ['height' => '300px']);
