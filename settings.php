@@ -38,5 +38,25 @@ if ($hassiteconfig) {
         get_string('footerlinks_desc', 'local_pg'),
         0
     ));
+    $settings->add(new admin_setting_configtext(
+        'local_pg/maximagewidth',
+        get_string('maximagewidth', 'local_pg'),
+        get_string('maximagewidth_desc', 'local_pg'),
+        \local_pg\images::DEFAULT_MAX_WIDTH,
+        PARAM_INT
+    ));
+    $settings->add(new admin_setting_configcheckbox(
+        'local_pg/imagewebp',
+        get_string('imagewebp', 'local_pg'),
+        get_string('imagewebp_desc', 'local_pg'),
+        0
+    ));
+    $settings->add(new admin_setting_configtext(
+        'local_pg/imagequality',
+        get_string('imagequality', 'local_pg'),
+        get_string('imagequality_desc', 'local_pg'),
+        \local_pg\images::DEFAULT_QUALITY,
+        PARAM_INT
+    ));
     $ADMIN->add('localplugins', $settings);
 }

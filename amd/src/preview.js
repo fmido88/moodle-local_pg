@@ -95,10 +95,12 @@ async function preview() {
     modal.show();
 
     // Use most of the window: the default modal body is too small to see a page layout.
-    modal.getModal().find('.modal-dialog').css({
-        'max-width': '95vw',
-        'width': '95vw',
-        'margin': '1.5vh auto',
+    // Theme and modal styles set the dialog width with their own rules, so the sizes are important.
+    // In the Moodle modal, getModal() is the dialog element itself (data-region="modal").
+    modal.getModal().each((index, element) => {
+        element.style.setProperty('max-width', '95vw', 'important');
+        element.style.setProperty('width', '95vw', 'important');
+        element.style.setProperty('margin', '1.5vh auto', 'important');
     });
     modal.getModal().find('.modal-content').css('height', '95vh');
     modal.getBody().css({'padding': '0', 'flex': '1 1 auto', 'min-height': '0'});

@@ -370,6 +370,8 @@ class content {
         if (filesize($filepath) > $maxbytes) {
             throw new \moodle_exception('maxbytes', 'error');
         }
+        // Big pictures slow the page down: resize them (and convert them to webp when the site wants it).
+        $filename = \local_pg\images::optimise($filepath, $filename);
 
         [$area, $itemid] = $this->get_file_area(true);
         $fs = get_file_storage();

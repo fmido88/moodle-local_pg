@@ -18,6 +18,20 @@ The work is done in phases. Every phase ships PHPUnit and Behat tests.
   padding, and the frame fills it. Before, it was a small 16:9 box.
 
 ### Added
+- **Image optimisation.** Pictures uploaded in the visual editor are resized to a maximum width
+  (setting `maximagewidth`, 1920 by default, 0 keeps the size) and can be converted to WebP when that
+  makes them smaller (setting `imagewebp`, quality in `imagequality`). Animated gifs, svg and other
+  files are not touched. Images after the first one in a page get `loading="lazy"` and
+  `decoding="async"` (`local_pg\images`).
+- **Pages report on report builder.** The pages list (`pages_admin.php`) is now a report builder
+  system report with filters, sorting, and edit and delete actions checked per page
+  (`reportbuilder\local\entities\page`, `systemreports\pages`). The old `table_sql` class
+  `local_pg\table\pages` is removed. The forms and responses lists were already report builder reports,
+  and the responses are already exported and deleted by the privacy provider.
+- **CI.** GitHub workflows of both plugins follow the official moodle-plugin-ci template
+  (lint, phpmd, code checker, phpdoc, validate, savepoints, mustache, grunt, PHPUnit, Behat with Chrome)
+  on Moodle 5.0, 5.1 and main with MariaDB and PostgreSQL. The code checker and phpdoc steps do not fail
+  the build yet, until the existing warnings are cleaned.
 - More built-in templates (all text from language strings, so they can be translated):
   - Sections: Testimonials, Frequently asked questions, Numbers, Pricing plans, Team, Contact us.
   - Blocks: Callout box, Quote, Button.

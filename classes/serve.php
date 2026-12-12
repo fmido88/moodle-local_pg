@@ -888,11 +888,11 @@ class serve implements cacheable_object {
         self::render_content($content);
 
         $options = ['context' => $this->get_page_context(), 'noclean' => true];
-        $this->formattedcontent = blocks\manager::render_placeholders(
+        $this->formattedcontent = images::add_lazy_loading(blocks\manager::render_placeholders(
             format_text($content, $this->contentformat, $options),
             false,
             $this->get_output_renderer()
-        );
+        ));
 
         return $this->pre . $this->formattedcontent . $this->after;
     }

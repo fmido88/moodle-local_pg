@@ -34,8 +34,10 @@ $PAGE->set_context(context_system::instance());
 $PAGE->set_heading(get_string('pages', 'local_pg'));
 $PAGE->set_pagelayout('admin');
 
-$report = new local_pg\table\pages();
-$report->define_baseurl($url);
+$report = core_reportbuilder\system_report_factory::create(
+    local_pg\reportbuilder\local\systemreports\pages::class,
+    context_system::instance()
+);
 
 echo $OUTPUT->header();
 
@@ -45,6 +47,6 @@ if (has_capability('local/pg:add', \context_system::instance())) {
     echo html_writer::empty_tag('hr');
 }
 
-$report->out(0, false);
+echo $report->output();
 
 echo $OUTPUT->footer();
