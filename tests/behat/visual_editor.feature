@@ -40,6 +40,7 @@ Feature: Edit a page with the visual editor
     And I set the SEO "description" to "Learn physics online with our teachers." in the visual editor
     And I set the SEO "keywords" to "physics, online courses" in the visual editor
     Then the visual editor should show an SEO score
+    And the SEO panel of the visual editor should show aeo results with a score
     And I save the visual editor
     And I log out
     And I open the local_pg page "aboutpage"

@@ -42,7 +42,10 @@ class analyse_draft extends external_api {
         'title_length', 'description_length',
         'focus_keyword', 'keyword_in_title', 'keyword_in_description', 'keyword_in_intro',
         'keyword_density', 'keyword_in_headings', 'secondary_keywords',
-        'content_length', 'headings', 'readability', 'images_alt', 'links',
+        'content_length', 'headings', 'heading_order', 'readability', 'images_alt', 'links',
+        // Answer engines and generative engines.
+        'aeo_question_headings', 'aeo_direct_answers', 'aeo_answer_first', 'aeo_definition', 'aeo_concise',
+        'aeo_lists_tables', 'geo_citations', 'geo_evidence', 'geo_chunks',
     ];
 
     /**
@@ -51,7 +54,8 @@ class analyse_draft extends external_api {
      */
     public static function is_available(): bool {
         return class_exists(\theme_seo\analysis\analyzer::class) && class_exists(\theme_seo\analysis\page::class)
-            && method_exists(\theme_seo\analysis\page::class, 'from_html');
+            && method_exists(\theme_seo\analysis\page::class, 'from_html')
+            && method_exists(\theme_seo\analysis\analyzer::class, 'scores');
     }
 
     /**
@@ -92,7 +96,7 @@ class analyse_draft extends external_api {
 
         if (!self::is_available()) {
             return ['available' => false, 'score' => 0, 'scorelevel' => 'poor', 'keyword' => '', 'wordcount' => 0,
-                'title' => '', 'description' => '', 'url' => '', 'results' => []];
+                'title' => '', 'description' => '', 'url' => '', 'scores' => [], 'results' => []];
         }
 
         $lang = $params['lang'] ?: current_language();
@@ -109,17 +113,27 @@ class analyse_draft extends external_api {
 
         $results = [];
         foreach (\theme_seo\analysis\analyzer::get_checks() as $check) {
-            $result = $check->run($analysis);
-            if (in_array($result['check'], self::CHECKS)) {
-                $results[] = $result;
+            // Only the checks of a draft run: the others need the published page, and some read the site.
+            if (in_array($check->get_name(), self::CHECKS)) {
+                $results[] = $check->run($analysis);
             }
         }
         $score = \theme_seo\analysis\analyzer::score($results);
+        $scores = [];
+        foreach (\theme_seo\analysis\analyzer::scores($results) as $group => $groupscore) {
+            $scores[] = [
+                'group'      => $group,
+                'hasscore'   => $groupscore !== null,
+                'score'      => (int)$groupscore,
+                'scorelevel' => \theme_seo\analysis\analyzer::score_level((int)$groupscore),
+            ];
+        }
 
         $export = [];
         foreach ($results as $result) {
             $export[] = [
                 'check'  => $result['check'],
+                'group'  => $result['group'],
                 'status' => $result['status'],
                 'text'   => \theme_seo\analysis\analyzer::get_result_text($result),
             ];
@@ -131,6 +145,7 @@ class analyse_draft extends external_api {
             'scorelevel'  => \theme_seo\analysis\analyzer::score_level($score),
             'keyword'     => $analysis->get_focus_keyword(),
             'wordcount'   => $analysis->count_words(),
+            'scores'      => $scores,
             'title'       => $analysis->title,
             'description' => $analysis->description,
             'url'         => $url,
@@ -189,8 +204,15 @@ class analyse_draft extends external_api {
             'title'       => new external_value(PARAM_TEXT, 'Title as search engines see it'),
             'description' => new external_value(PARAM_TEXT, 'Description as search engines see it'),
             'url'         => new external_value(PARAM_URL, 'The page url'),
+            'scores'      => new external_multiple_structure(new external_single_structure([
+                'group'      => new external_value(PARAM_ALPHA, 'seo, aeo or geo'),
+                'hasscore'   => new external_value(PARAM_BOOL, 'The group has a score'),
+                'score'      => new external_value(PARAM_INT, 'Score 0-100'),
+                'scorelevel' => new external_value(PARAM_ALPHA, 'good, average or poor'),
+            ])),
             'results'     => new external_multiple_structure(new external_single_structure([
                 'check'  => new external_value(PARAM_ALPHANUMEXT, 'Check name'),
+                'group'  => new external_value(PARAM_ALPHA, 'seo, aeo or geo'),
                 'status' => new external_value(PARAM_ALPHA, 'good, warning, problem or info'),
                 'text'   => new external_value(PARAM_TEXT, 'Explanation'),
             ])),

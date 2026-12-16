@@ -1308,6 +1308,13 @@ class serve implements cacheable_object {
             }
         }
 
+        // A site that logs guests in automatically does it for visitors and bots of the pages that are not public
+        // too, like any Moodle page that needs a login: the guest user sees the pages for guests, and is sent
+        // to the login page by the others.
+        if (!isloggedin() && $this->visible != helper::PUBLIC && !empty($CFG->autologinguests)) {
+            require_login(null, true);
+        }
+
         // Throw exception if page is not visible to the current user.
         $this->is_visible(true);
 

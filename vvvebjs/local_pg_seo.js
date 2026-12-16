@@ -191,11 +191,27 @@
         document.getElementById('local-pg-seo-summary').textContent =
             str.wordcount.replace('{$a}', data.wordcount) + (data.keyword ? ' · ' + str.focuskeyword + ': ' + data.keyword : '');
 
-        list.innerHTML = data.results.map(function(result) {
-            var status = statuses[result.status] || statuses.info;
-            return '<li class="d-flex gap-2 py-1 border-bottom" data-check="' + esc(result.check) + '" data-status="'
-                + esc(result.status) + '"><i class="la ' + status[1] + ' la-lg text-' + status[0] + '" aria-hidden="true"></i>'
-                + '<span>' + esc(result.text) + '</span></li>';
+        // The results by group, each with its score.
+        var groups = (data.scores && data.scores.length) ? data.scores : [{group: 'seo', hasscore: true, score: data.score,
+            scorelevel: data.scorelevel}];
+        list.innerHTML = groups.map(function(group) {
+            var items = data.results.filter(function(result) {
+                return (result.group || 'seo') === group.group;
+            });
+            if (!items.length) {
+                return '';
+            }
+            var groupLevel = levels[group.scorelevel] || 'secondary';
+            return '<li class="d-flex align-items-center gap-2 mt-3 mb-1 fw-semibold" data-group="' + esc(group.group) + '">'
+                + '<span>' + esc(str['seogroup_' + group.group] || group.group) + '</span>'
+                + (group.hasscore ? '<span class="badge text-bg-' + groupLevel + '" data-region="group-score">' + group.score
+                    + '</span>' : '') + '</li>'
+                + items.map(function(result) {
+                    var status = statuses[result.status] || statuses.info;
+                    return '<li class="d-flex gap-2 py-1 border-bottom" data-check="' + esc(result.check) + '" data-status="'
+                        + esc(result.status) + '"><i class="la ' + status[1] + ' la-lg text-' + status[0]
+                        + '" aria-hidden="true"></i><span>' + esc(result.text) + '</span></li>';
+                }).join('');
         }).join('');
         document.body.dataset.localPgSeoScore = String(data.score);
     }

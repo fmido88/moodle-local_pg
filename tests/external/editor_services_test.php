@@ -82,6 +82,15 @@ final class editor_services_test extends \advanced_testcase {
         $this->assertGreaterThan(0, $result['score']);
         $checks = array_column($result['results'], 'status', 'check');
         $this->assertSame('good', $checks['keyword_in_title']);
+        // The checks of the answer and generative engines run on the draft, but those that need the site do not.
+        $this->assertArrayHasKey('aeo_question_headings', $checks);
+        $this->assertArrayHasKey('geo_chunks', $checks);
+        $this->assertArrayNotHasKey('geo_ai_crawlers', $checks);
+        $scores = array_column($result['scores'], null, 'group');
+        $this->assertSame(['seo', 'aeo', 'geo'], array_keys($scores));
+        $this->assertTrue($scores['aeo']['hasscore']);
+        $this->assertSame($result['score'], $scores['seo']['score']);
+        $this->assertSame('aeo', array_column($result['results'], 'group', 'check')['aeo_question_headings']);
         $this->assertArrayNotHasKey('performance', $checks);
         $this->assertSame(0, $DB->count_records('theme_seo_analysis'));
 

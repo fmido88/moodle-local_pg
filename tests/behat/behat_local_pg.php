@@ -221,6 +221,25 @@ class behat_local_pg extends behat_base {
     }
 
     /**
+     * The SEO panel of the visual editor shows the results of a group of checks (seo, aeo or geo) with their score.
+     *
+     * @Then /^the SEO panel of the visual editor should show (?P<group_string>seo|aeo|geo) results with a score$/
+     * @param string $group
+     */
+    public function seo_panel_shows_group(string $group): void {
+        $this->spin(function () use ($group) {
+            $found = $this->evaluate_script(
+                "return document.querySelectorAll('#local-pg-seo-results [data-group=\"$group\"] [data-region=\"group-score\"]')"
+                . ".length > 0 && document.querySelectorAll('#local-pg-seo-results [data-check]').length > 0;"
+            );
+            if (!$found) {
+                throw new \Exception("The SEO panel has no $group results with a score yet.");
+            }
+            return true;
+        }, [], behat_base::get_extended_timeout());
+    }
+
+    /**
      * Change the text of the first paragraph of the content.
      *
      * @When /^I set the first paragraph to "(?P<text_string>[^"]*)" in the visual editor$/
@@ -330,6 +349,28 @@ class behat_local_pg extends behat_base {
         $this->getSession()->visit($this->locate_path('/'));
         if (strpos($content, $text) === false) {
             throw new \Exception("Text '$text' not found on the page, found: " . substr($content, 0, 300));
+        }
+    }
+
+    /**
+     * Open a url of the plugin like a search engine (the MoodleBot user agent, no cookie) and check the text.
+     * Only for scenarios without javascript, the browser of the others sets its own user agent.
+     *
+     * @Then /^opening "(?P<path_string>[^"]*)" of local_pg as a search engine shows "(?P<text_string>[^"]*)"$/
+     * @param string $path
+     * @param string $text
+     */
+    public function opening_as_search_engine_shows(string $path, string $text): void {
+        $session = $this->getSession();
+        $session->restart();
+        $session->setRequestHeader('User-Agent', 'MoodleBot/1.0 (Behat)');
+        $session->visit($this->locate_path('/local/pg/' . ltrim($path, '/')));
+        $content = $session->getPage()->getText();
+        // Leave the page (Behat fails a step that ends on an error page) and the crawler user agent.
+        $session->visit($this->locate_path('/'));
+        $session->restart();
+        if (strpos($content, $text) === false) {
+            throw new \Exception("Text '$text' not found for the search engine, found: " . substr($content, 0, 300));
         }
     }
 

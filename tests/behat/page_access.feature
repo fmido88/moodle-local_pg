@@ -60,3 +60,55 @@ Feature: Pages are only shown to the users allowed to see them
   Scenario: Only managers can open the collector form builder
     Given I log in as "student1"
     Then trying to open "create_form.php" of local_pg shows "Sorry, but you do not currently have permissions to do that"
+
+  Scenario: On a site that forces login a public page is still shown to visitors who are not logged in
+    Given the following config values are set as admin:
+      | forcelogin | 1 |
+    Then trying to open "index.php?shortname=openpage" of local_pg shows "Everyone reads this"
+    And trying to open "index.php?shortname=memberspage" of local_pg shows "Sorry, but you do not currently have permissions to do that"
+    And trying to open "index.php?shortname=draftpage" of local_pg shows "Sorry, but you do not currently have permissions to do that"
+
+  Scenario: On a site that forces login the guest user sees public and guest pages but not member pages
+    Given the following config values are set as admin:
+      | forcelogin       | 1 |
+      | guestloginbutton | 1 |
+    And the following "local_pg > pages" exist:
+      | shortname | header      | content                  | visible |
+      | guestpage | Guest page  | <p>Guests read this</p>  | guests  |
+    When I log in as "guest"
+    And I open the local_pg page "openpage"
+    Then I should see "Everyone reads this"
+    And I open the local_pg page "guestpage"
+    And I should see "Guests read this"
+    And trying to open "index.php?shortname=memberspage" of local_pg shows "Sorry, but you do not currently have permissions to do that"
+
+  Scenario: A search engine is the guest user on a site open to web crawlers
+    Given the following config values are set as admin:
+      | forcelogin         | 1 |
+      | opentowebcrawlers  | 1 |
+    And the following "local_pg > pages" exist:
+      | shortname | header      | content                  | visible |
+      | guestpage | Guest page  | <p>Guests read this</p>  | guests  |
+    Then opening "index.php?shortname=openpage" of local_pg as a search engine shows "Everyone reads this"
+    And opening "index.php?shortname=guestpage" of local_pg as a search engine shows "Guests read this"
+    And opening "index.php?shortname=memberspage" of local_pg as a search engine shows "Sorry, but you do not currently have permissions to do that"
+    And opening "index.php?shortname=draftpage" of local_pg as a search engine shows "Sorry, but you do not currently have permissions to do that"
+
+  Scenario: A site that logs guests in automatically shows guest pages to visitors
+    Given the following config values are set as admin:
+      | autologinguests  | 1 |
+      | guestloginbutton | 1 |
+    And the following "local_pg > pages" exist:
+      | shortname | header      | content                  | visible |
+      | guestpage | Guest page  | <p>Guests read this</p>  | guests  |
+    Then trying to open "index.php?shortname=openpage" of local_pg shows "Everyone reads this"
+    And trying to open "index.php?shortname=guestpage" of local_pg shows "Guests read this"
+    And trying to open "index.php?shortname=memberspage" of local_pg shows "Log in"
+
+  Scenario: A site that forces login and logs guests in automatically still shows public pages and sends others to log in
+    Given the following config values are set as admin:
+      | forcelogin      | 1 |
+      | autologinguests | 1 |
+    Then trying to open "index.php?shortname=openpage" of local_pg shows "Everyone reads this"
+    And trying to open "index.php?shortname=memberspage" of local_pg shows "Log in"
+    And trying to open "index.php?shortname=draftpage" of local_pg shows "Log in"

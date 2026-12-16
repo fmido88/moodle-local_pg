@@ -7,6 +7,30 @@ The work is done in phases. Every phase ships PHPUnit and Behat tests.
 
 ## Unreleased (after local_pg 1.6.0)
 
+### Added (theme_seo 3.1.0): AEO and GEO analysis
+- **Three scores.** The checks of the analyzer are in three groups with a score each: **SEO** (search engines),
+  **AEO** (answer engines: featured snippets, voice answers, AI answers) and **GEO** (generative engines: being
+  read, trusted and cited by AI assistants). The report page, the SEO panel of the site and the SEO panel of the
+  visual editor show them in tabs; the analysis table has AEO and GEO score columns
+  (`theme_seo_analysis.aeoscore` and `geoscore`, new). A page that cannot be opened scores 0 in every group.
+- **AEO checks:** question headings, direct answers (8 to 60 words under each question), answer-first lead
+  paragraph, keyword definition ("X is...", Arabic "هو"), concise opening sentences for voice, lists and tables,
+  FAQPage/QAPage/HowTo structured data (and its validity), snippet controls (`nosnippet`, `max-snippet`,
+  `data-nosnippet`).
+- **GEO checks:** AI crawlers in `robots.txt` (answer and search bots such as OAI-SearchBot, PerplexityBot,
+  Claude-SearchBot, Googlebot and Bingbot are a problem when blocked; training bots such as GPTBot, ClaudeBot,
+  Google-Extended and CCBot are only reported), content in the html without scripts, authorship, freshness
+  (modified date), publisher entity (Organization structured data with sameAs), outside sources, facts and
+  quotations, sections of passage size under headings, and `llms.txt` (reported only).
+- **More accurate SEO checks:** title width in pixels, Flesch reading ease for English, generic link texts
+  ("click here", "اضغط هنا"), required properties of structured data (Article, Course, FAQPage, Organization...),
+  heading order and repeated headings, declared language against the language of the text (Arabic detection),
+  viewport, address quality, image size and lazy loading, hreflang.
+- The page parser also reads sections, lists, tables, quotes, author, publication and modification dates and the
+  structured data nodes; `robots.txt` is parsed with the longest-match rules of RFC 9309, wildcards included.
+- The live score of the visual editor shows the three scores and runs the checks that make sense on a draft.
+- Needs a database upgrade (two new columns).
+
 ### Fixed (visual editor)
 - **Pages list.** The files panel of VvvebJS pointed at its static demo folder. It now lists the pages of the site:
   clicking a page opens it in the editor, *Add page* opens the add form, rename opens the page settings,
