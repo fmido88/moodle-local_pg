@@ -367,4 +367,411 @@ class behat_local_pg extends behat_base {
             throw new \Exception("The preview frame is too small: $frame in a window of $window");
         }
     }
+
+    /**
+     * Run a script of the editor and return its result as a string.
+     *
+     * @param string $body javascript statements ending with a return
+     * @return string
+     */
+    protected function editor_script(string $body): string {
+        return (string) $this->evaluate_script("return (function() { $body })();");
+    }
+
+    /**
+     * The html of the editable content of the canvas.
+     *
+     * @Then /^the content of the visual editor should (?P<not_string>not )?contain "(?P<text_string>[^"]*)"$/
+     * @param string $not "not " when the text must be missing
+     * @param string $text
+     */
+    public function editor_content_contains(?string $not, string $text): void {
+        $needle = json_encode($text);
+        $found = $this->editor_script("return Vvveb.Builder.frameBody.innerHTML.indexOf($needle) !== -1 ? 'yes' : 'no';");
+        $mustbemissing = !empty($not);
+        if (($found === 'yes') === $mustbemissing) {
+            throw new \Exception("The content of the visual editor " . ($mustbemissing ? 'contains' : 'does not contain') . " '$text'.");
+        }
+    }
+
+    /**
+     * Drag a component from the components list to the end of the first paragraph, like a user does.
+     *
+     * @When /^I drag the "(?P<type_string>[^"]*)" component into the visual editor canvas$/
+     * @param string $type component type, like html/heading
+     */
+    public function i_drag_component(string $type): void {
+        $type = json_encode($type);
+        $result = $this->editor_script(<<<JS
+            var item = document.querySelector('.components-list li[data-type=' + JSON.stringify($type) + ']');
+            var target = Vvveb.Builder.frameBody.querySelector('p');
+            if (!item || !target) {
+                return 'missing item or target';
+            }
+            var rect = target.getBoundingClientRect();
+            var x = rect.left + rect.width / 2;
+            var y = rect.top + rect.height * 0.8;
+            var fire = function(el, name) {
+                el.dispatchEvent(new MouseEvent(name, {bubbles: true, cancelable: true, clientX: x, clientY: y,
+                    view: window.FrameWindow}));
+            };
+            item.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true, which: 1, button: 0}));
+            var over = window.FrameDocument.elementFromPoint(x, y) || target;
+            fire(over, 'mousemove');
+            fire(over, 'mousemove');
+            fire(over, 'mouseup');
+            return Vvveb.Builder.isDragging ? 'still dragging' : 'ok';
+        JS);
+        if ($result !== 'ok') {
+            throw new \Exception('Dragging the component failed: ' . $result);
+        }
+    }
+
+    /**
+     * Start moving the first paragraph with its drag handle, and drop it at the end of the content (or elsewhere).
+     *
+     * @When /^I move the first paragraph of the visual editor (?P<where_string>to the end|inside itself|outside the canvas)$/
+     * @param string $where
+     */
+    public function i_move_first_paragraph(string $where): void {
+        $where = json_encode($where);
+        $result = $this->editor_script(<<<JS
+            var root = Vvveb.Builder.frameBody;
+            var first = root.querySelector('p');
+            var last = Array.from(root.children).filter(function(el) {
+                return el.tagName !== 'NEWSECTION';
+            }).pop();
+            Vvveb.Builder.selectNode(first);
+            document.getElementById('drag-btn').dispatchEvent(
+                new MouseEvent('mousedown', {bubbles: true, cancelable: true, which: 1, button: 0}));
+            var rect = ($where === 'inside itself' ? first : last).getBoundingClientRect();
+            var x = rect.left + rect.width / 2;
+            var y = rect.top + rect.height * 0.9;
+            var fire = function(el, name) {
+                el.dispatchEvent(new MouseEvent(name, {bubbles: true, cancelable: true, clientX: x, clientY: y,
+                    view: window.FrameWindow}));
+            };
+            var over = window.FrameDocument.elementFromPoint(x, y) || last;
+            fire(over, 'mousemove');
+            fire(over, 'mousemove');
+            if ($where === 'outside the canvas') {
+                document.body.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
+            } else {
+                fire(over, 'mouseup');
+            }
+            return Vvveb.Builder.isDragging ? 'still dragging' : 'ok';
+        JS);
+        if ($result !== 'ok') {
+            throw new \Exception('Moving the paragraph failed: ' . $result);
+        }
+    }
+
+    /**
+     * Nothing used while dragging is left in the content.
+     *
+     * @Then /^the visual editor content should have no drag leftovers$/
+     */
+    public function no_drag_leftovers(): void {
+        $left = $this->editor_script(<<<JS
+            var root = Vvveb.Builder.frameBody;
+            var green = root.querySelectorAll('[style*="limegreen"]').length;
+            var dragged = root.querySelectorAll('.is-dragged').length;
+            var clean = Vvveb.localPgGetContent();
+            return green + ' placeholders, ' + dragged + ' dragged, saved html has '
+                + (clean.indexOf('limegreen') !== -1 || clean.indexOf('is-dragged') !== -1 ? 'leftovers' : 'none');
+        JS);
+        if ($left !== '0 placeholders, 0 dragged, saved html has none') {
+            throw new \Exception('Drag leftovers in the content: ' . $left);
+        }
+    }
+
+    /**
+     * The order of the paragraphs of the content, by their text.
+     *
+     * @Then /^the paragraphs of the visual editor should be "(?P<texts_string>[^"]*)"$/
+     * @param string $texts texts separated by |
+     */
+    public function paragraphs_should_be(string $texts): void {
+        $actual = $this->editor_script(
+            "return Array.from(Vvveb.Builder.frameBody.querySelectorAll('p')).map(function(p) { return p.textContent.trim(); })"
+            . ".join('|');"
+        );
+        if ($actual !== $texts) {
+            throw new \Exception("The paragraphs are '$actual', expected '$texts'.");
+        }
+    }
+
+    /**
+     * Undo or redo with the buttons of the editor.
+     *
+     * @When /^I (?P<action_string>undo|redo) in the visual editor$/
+     * @param string $action
+     */
+    public function i_undo_redo(string $action): void {
+        $this->execute_script("document.getElementById('$action-btn').click();");
+    }
+
+    /**
+     * Every image of the panels (component and template thumbnails) must load.
+     *
+     * @Then /^the thumbnails of the visual editor should load$/
+     */
+    public function thumbnails_should_load(): void {
+        $result = $this->editor_script(<<<JS
+            var urls = [];
+            document.querySelectorAll('.components-list li[data-type]').forEach(function(li) {
+                var match = /url\\("?([^")]+)"?\\)/.exec(li.style.backgroundImage || '');
+                if (match) {
+                    urls.push(match[1]);
+                }
+            });
+            document.querySelectorAll('#left-panel img').forEach(function(img) {
+                if (img.getAttribute('src') && img.getAttribute('src').indexOf('data:') !== 0) {
+                    urls.push(img.src);
+                }
+            });
+            var broken = [];
+            urls.forEach(function(url) {
+                var request = new XMLHttpRequest();
+                request.open('GET', url, false);
+                try {
+                    request.send();
+                    if (request.status !== 200) {
+                        broken.push(request.status + ' ' + url);
+                    }
+                } catch (e) {
+                    broken.push('error ' + url);
+                }
+            });
+            return urls.length < 10 ? 'only ' + urls.length + ' thumbnails' : broken.join(', ');
+        JS);
+        if ($result !== '') {
+            throw new \Exception('Thumbnails that do not load: ' . $result);
+        }
+    }
+
+    /**
+     * The pages list of the editor.
+     *
+     * @Then /^the pages list of the visual editor should show "(?P<title_string>[^"]*)"$/
+     * @param string $title
+     */
+    public function pages_list_should_show(string $title): void {
+        $needle = json_encode($title);
+        $found = $this->editor_script(
+            "return Array.from(document.querySelectorAll('#filemanager li.file')).some(function(li) {"
+            . " return li.textContent.indexOf($needle) !== -1; }) ? 'yes' : 'no';"
+        );
+        if ($found !== 'yes') {
+            throw new \Exception("The pages list does not show '$title'.");
+        }
+    }
+
+    /**
+     * Click a button of the editor by its selector.
+     *
+     * @When /^I click "(?P<selector_string>[^"]*)" in the visual editor$/
+     * @param string $selector
+     */
+    public function i_click_in_editor(string $selector): void {
+        $selector = json_encode($selector);
+        $this->execute_script("document.querySelector($selector).click();");
+    }
+
+    /**
+     * Choose a layout of the page in the editor and wait for the canvas to reload.
+     *
+     * @When /^I select the layout "(?P<layout_string>[^"]*)" in the visual editor$/
+     * @param string $layout
+     */
+    public function i_select_layout(string $layout): void {
+        $layout = json_encode($layout);
+        $this->execute_script(
+            "var select = document.getElementById('local-pg-layout'); select.value = $layout;"
+            . " select.dispatchEvent(new Event('change'));"
+        );
+        $this->the_canvas_uses_layout(trim($layout, '"'));
+    }
+
+    /**
+     * The canvas is rendered in a layout.
+     *
+     * @Then /^the canvas of the visual editor should use the "(?P<layout_string>[^"]*)" layout$/
+     * @param string $layout
+     */
+    public function the_canvas_uses_layout(string $layout): void {
+        $this->spin(function () use ($layout) {
+            $class = $this->editor_script(
+                "var doc = window.FrameDocument; return doc && doc.body && doc.body.classList.contains('local-pg-canvas')"
+                . " && Vvveb.Builder.frameBody && doc.body.classList.contains('pagelayout-$layout') ? 'yes' : 'no';"
+            );
+            if ($class !== 'yes') {
+                throw new \Exception("The canvas does not use the layout $layout yet.");
+            }
+            return true;
+        }, [], behat_base::get_extended_timeout());
+        $this->wait_for_canvas_idle();
+    }
+
+    /**
+     * Set the advanced css and javascript of the page in the dialog of the editor.
+     *
+     * @When /^I set the advanced "(?P<field_string>css|js)" of the visual editor to "(?P<value_string>[^"]*)"$/
+     * @param string $field
+     * @param string $value
+     */
+    public function i_set_advanced(string $field, string $value): void {
+        $field = json_encode($field);
+        $value = json_encode($value);
+        $this->execute_script(<<<JS
+            (function() {
+                document.getElementById('local-pg-advanced-btn').click();
+                var modal = document.getElementById('local-pg-advanced');
+                modal.querySelector('#local-pg-advanced-' + $field).value = $value;
+                modal.querySelector('#local-pg-advanced-apply').click();
+            })();
+        JS);
+    }
+
+    /**
+     * The advanced dialog is hidden until it is asked for.
+     *
+     * @Then /^the advanced editing of the visual editor should be hidden$/
+     */
+    public function advanced_hidden(): void {
+        $shown = $this->editor_script(
+            "var modal = document.getElementById('local-pg-advanced'); return modal && modal.classList.contains('show') ? 'yes' : 'no';"
+        );
+        if ($shown === 'yes') {
+            throw new \Exception('The advanced editing is shown by default.');
+        }
+    }
+
+    /**
+     * Open the preview of the editor and wait for the draft to be shown.
+     *
+     * @When /^I open the preview of the visual editor$/
+     */
+    public function i_open_preview(): void {
+        $this->execute_script("Vvveb.Gui.preview();");
+        $this->spin(function () {
+            $ready = $this->editor_script(
+                "var f = document.querySelector('iframe.local-pg-editor-preview-frame');"
+                . "try { return f && f.contentDocument && f.contentDocument.querySelector('.local-pg') ? 'yes' : 'no'; }"
+                . "catch (e) { return 'no'; }"
+            );
+            if ($ready !== 'yes') {
+                throw new \Exception('The preview is not loaded yet.');
+            }
+            return true;
+        }, [], behat_base::get_extended_timeout());
+    }
+
+    /**
+     * What the preview shows: its text, layout and the box of the page.
+     *
+     * @Then /^the preview of the visual editor should show "(?P<text_string>[^"]*)" in the "(?P<layout_string>[^"]*)" layout$/
+     * @param string $text
+     * @param string $layout
+     */
+    public function preview_should_show(string $text, string $layout): void {
+        $needle = json_encode($text);
+        $result = $this->editor_script(
+            "var d = document.querySelector('iframe.local-pg-editor-preview-frame').contentDocument;"
+            . " var box = d.querySelector('.local-pg');"
+            . " return (box.innerText.indexOf($needle) !== -1 ? 'text' : 'no text') + ' '"
+            . " + (d.body.classList.contains('pagelayout-$layout') ? 'layout' : 'wrong layout') + ' '"
+            . " + (box.classList.contains('generalbox') ? 'box' : 'no box');"
+        );
+        if ($result !== 'text layout box') {
+            throw new \Exception('The preview does not match the page: ' . $result);
+        }
+    }
+
+    /**
+     * The real page (not the editor) uses a layout.
+     *
+     * @Then /^the page should use the "(?P<layout_string>[^"]*)" layout$/
+     * @param string $layout
+     */
+    public function page_uses_layout(string $layout): void {
+        $class = $this->evaluate_script("return document.body.classList.contains('pagelayout-$layout') ? 'yes' : 'no';");
+        if ($class !== 'yes') {
+            throw new \Exception("The page does not use the layout $layout.");
+        }
+    }
+
+    /**
+     * The css of the page is applied to its paragraphs.
+     *
+     * @Then /^the paragraphs of the page should be coloured "(?P<colour_string>[^"]*)"$/
+     * @param string $colour like rgb(255, 0, 0)
+     */
+    public function paragraphs_coloured(string $colour): void {
+        $needle = json_encode($colour);
+        $this->spin(function () use ($needle) {
+            $actual = $this->evaluate_script(
+                "return (function() { var p = document.querySelector('#region-main p');"
+                . " return p ? getComputedStyle(p).color : 'no paragraph'; })();"
+            );
+            if (json_encode($actual) !== $needle) {
+                throw new \Exception("The colour of the paragraph is $actual");
+            }
+            return true;
+        }, [], behat_base::get_extended_timeout());
+    }
+
+    /**
+     * The advanced fields of the editor hold the saved css and js.
+     *
+     * @Then /^the advanced "(?P<field_string>css|js)" of the visual editor should be "(?P<value_string>[^"]*)"$/
+     * @param string $field
+     * @param string $value
+     */
+    public function advanced_should_be(string $field, string $value): void {
+        $field = json_encode($field);
+        $this->execute_script("document.getElementById('local-pg-advanced-btn').click();");
+        $actual = $this->editor_script(
+            "return document.getElementById('local-pg-advanced-' + $field).value;"
+        );
+        $this->execute_script("bootstrap.Modal.getInstance(document.getElementById('local-pg-advanced')).hide();");
+        if ($actual !== $value) {
+            throw new \Exception("The advanced field is '$actual', expected '$value'.");
+        }
+    }
+
+    /**
+     * The layout shown in the editor list.
+     *
+     * @Then /^the layout of the visual editor should be "(?P<layout_string>[^"]*)"$/
+     * @param string $layout
+     */
+    public function editor_layout_should_be(string $layout): void {
+        $actual = $this->editor_script("return document.getElementById('local-pg-layout').value;");
+        if ($actual !== $layout) {
+            throw new \Exception("The layout is '$actual', expected '$layout'.");
+        }
+    }
+
+    /**
+     * Wait until the editor shows a page (after leaving to another page of its list).
+     *
+     * @Then /^the visual editor should show the local_pg page "(?P<shortname_string>[^"]*)"$/
+     * @param string $shortname
+     */
+    public function editor_shows_page(string $shortname): void {
+        global $DB;
+        $id = (int) $DB->get_field('local_pg_pages', 'id', ['shortname' => $shortname], MUST_EXIST);
+        $this->spin(function () use ($id) {
+            $state = $this->evaluate_script(
+                "return window.localPgEditor && localPgEditor.pageid === $id && document.body.dataset.localPgReady === '1'"
+                . " ? 'yes' : 'no';"
+            );
+            if ($state !== 'yes') {
+                throw new \Exception('The visual editor does not show the page yet.');
+            }
+            return true;
+        }, [], behat_base::get_extended_timeout());
+        $this->wait_for_canvas_idle();
+    }
 }

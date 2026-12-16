@@ -7,6 +7,31 @@ The work is done in phases. Every phase ships PHPUnit and Behat tests.
 
 ## Unreleased (after local_pg 1.6.0)
 
+### Fixed (visual editor)
+- **Pages list.** The files panel of VvvebJS pointed at its static demo folder. It now lists the pages of the site:
+  clicking a page opens it in the editor, *Add page* opens the add form, rename opens the page settings,
+  delete opens the delete confirmation, duplicate is hidden. Leaving with unsaved changes asks first.
+  The Vvveb logo is a *Back* button.
+- **Thumbnails.** `Vvveb.baseUrl` was wrong because the script URL has a `?v=` suffix, so component
+  thumbnails and the helper stylesheet came from a 404 address.
+- **Preview of the editor** now renders the draft on the server (`preview.php`) in the real layout, so it
+  matches the real page; before it only hid the panels of the canvas.
+- **Dragging.** An element can no longer be dropped inside itself or outside the page content, a move
+  released outside the canvas is cancelled, and the green placeholder and `is-dragged` are never left in
+  the content or the saved HTML.
+- **Undo and redo** of moves and of inserts next to removed nodes (`undo.js`) and the saved state after
+  undoing everything.
+
+### Added (visual editor)
+- **Layout selector** in the editor top bar: the canvas is rendered in the chosen Moodle layout
+  (`canvas.php?layout=`) and the layout is saved with the page.
+- **Advanced editing** dialog (hidden by default) for the page CSS and JavaScript, applied live to the
+  canvas (CSS) and saved with the page. The `save_content` web service takes an optional `settings`
+  structure (layout, css, js), checked like the page form; ignored for language variants.
+- Canvas wrapper uses the same `generalbox` box as the real page.
+- Behat: `editor_tools.feature` (pages list, thumbnails, layout, advanced, preview, drag and undo) and
+  PHPUnit tests of the settings.
+
 ### Fixed
 - **Preview of a page that is not saved yet.** Pressing *Preview* on the Add page form no longer needs
   a page id or page context: the title is formatted in the system context, and the name, title, layout and

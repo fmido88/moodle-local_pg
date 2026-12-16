@@ -68,8 +68,14 @@
      * @returns {HTMLElement}
      */
     function clean(root) {
-        root.querySelectorAll('[data-vvveb-helpers], #vvvebjs-new-section').forEach(function(el) {
+        root.querySelectorAll('[data-vvveb-helpers], #vvvebjs-new-section, #dragElement-clone').forEach(function(el) {
             el.remove();
+        });
+        // The green line shown while an element is dragged must never be saved.
+        root.querySelectorAll('[style*="limegreen"]').forEach(function(el) {
+            if (el.childElementCount === 0 && el.textContent.trim() === '') {
+                el.remove();
+            }
         });
         // Blocks are rendered by the server, only their placeholder is stored.
         var elements = [root].concat(Array.from(root.querySelectorAll('*')));
@@ -89,7 +95,7 @@
             if (/^yui_/.test(el.id)) {
                 el.removeAttribute('id');
             }
-            el.classList.remove('vvveb-hidden');
+            el.classList.remove('vvveb-hidden', 'is-dragged');
             if (el.getAttribute('class') === '') {
                 el.removeAttribute('class');
             }
@@ -122,6 +128,10 @@
         if (meta) {
             args.meta = meta;
         }
+        var settings = Vvveb.localPgPage.getSettings();
+        if (settings) {
+            args.settings = settings;
+        }
         var request = [{
             index: 0,
             methodname: 'local_pg_save_content',
@@ -145,6 +155,7 @@
                 Vvveb.localPgSeo.saved();
             }
             Vvveb.Undo.reset();
+            Vvveb.localPgPage.saved();
             document.querySelectorAll('#top-panel .save-btn').forEach(function(el) {
                 el.setAttribute('disabled', 'true');
             });
@@ -197,16 +208,7 @@
         }
     };
 
-    var pages = {
-        page: {
-            name: 'page',
-            filename: 'page',
-            file: 'page',
-            title: cfg.title,
-            url: cfg.canvasurl,
-            folder: '',
-        },
-    };
+    var pages = Vvveb.localPgPage.getPages();
 
     // VvvebJS listens to the iframe load first, so the canvas is set up when this runs.
     document.querySelector('#iframe-wrapper > iframe').addEventListener('load', function() {
@@ -234,6 +236,7 @@
     Vvveb.CssEditor.init();
     Vvveb.FileManager.addPages(pages);
     Vvveb.FileManager.loadPage('page');
+    Vvveb.localPgPage.init(getContent);
     Vvveb.Gui.toggleRightColumn(false);
     if (Vvveb.localPgSeo) {
         Vvveb.localPgSeo.init(getContent);

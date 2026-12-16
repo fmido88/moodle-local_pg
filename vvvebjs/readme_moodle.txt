@@ -14,7 +14,7 @@ Only the files the visual editor (local/pg/design.php) loads are kept:
 - fonts: woff/woff2 files only.
 
 Not upstream code: local_pg.js (the glue with local_pg), local_pg_components.js, local_pg_seo.js,
-local_pg_templates.js and this file.
+local_pg_templates.js, local_pg_page.js (pages list, layout, advanced css/js, preview) and this file.
 
 Local changes
 -------------
@@ -25,6 +25,14 @@ Local changes
     Used by _frameLoaded, SectionList.getSections, TreeList and FileManager.
   - Vvveb.NewSection.insert(): appends to the root when there is no section.
   - SectionList "+" button of the sections list: calls the afterDrop() of the section, like drops do.
+  - Vvveb.baseUrl: the script url has a ?v= version, so the folder is found with the file name and query removed
+    (thumbnails of the components and the editor helper css came from a broken address before).
+  - Dragging: dropping on the root of the page content puts the element inside it (before and after the root were
+    outside the content, so the element was lost from the saved page).
+  - Dragging: an element is not dropped inside itself or outside the page content, and an element being moved
+    that is released outside the page is put back (the green placeholder and is-dragged were left in the content).
+- libs/builder/undo.js: no implicit globals; undo and redo of a move append mutation.target (upstream appended a
+  stale global node); hasChanges() is false again after everything is undone.
 
 Upgrading
 ---------

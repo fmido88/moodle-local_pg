@@ -178,7 +178,8 @@ Vvveb.dragIcon = 'icon';
 Vvveb.dragElementStyle = "background:limegreen;width:100%;height:3px;border:1px solid limegreen;box-shadow:0px 0px 2px 1px rgba(0,0,0,0.14);overflow:hidden;";
 Vvveb.dragHtml = '<div style="' + Vvveb.dragElementStyle + '"></div>';
 
-Vvveb.baseUrl =  document.currentScript?document.currentScript.src.replace(/[^\/]*?\.js$/,''):'';
+// local_pg: the script url has a ?v= version, the file name and query are removed to get the folder.
+Vvveb.baseUrl =  document.currentScript?document.currentScript.src.replace(/[^\/]*?\.js(\?.*)?$/,''):'';
 Vvveb.imgBaseUrl =  Vvveb.baseUrl;
 
 Vvveb.ComponentsGroup = {};
@@ -1541,7 +1542,18 @@ Vvveb.Builder = {
 
 					let parent = self.highlightEl;
 
-					let isBlock = (window.getComputedStyle(parent).display == "block");
+					// local_pg: an element cannot be dropped inside itself, and nothing outside the page content.
+					if (self.dragMoveMutation !== false && self.selectedEl &&
+						(self.selectedEl === parent || self.selectedEl.contains(parent))) {
+						return false;
+					}
+					if (typeof self.getRoot === "function" && self.getRoot() && !self.getRoot().contains(parent)) {
+						return false;
+					}
+
+					// local_pg: the root of the content is a container: drop inside it, never before or after it.
+					let isRoot = typeof self.getRoot === "function" && parent === self.getRoot();
+					let isBlock = !isRoot && (window.getComputedStyle(parent).display == "block");
 
 					if (self.dragType == "section") {
 						let closest = parent.closest("section, header, footer, body");
@@ -1565,7 +1577,7 @@ Vvveb.Builder = {
 					
 					try {
 							if ((pos.top  < (y - halfHeight)) || (pos.left  < (x - halfWidth))) {
-								if (noChildren[parentTagName] || isBlock || isVattribute) { 
+								if (!isRoot && (noChildren[parentTagName] || isBlock || isVattribute)) { 
 									parent.after(self.dragElement);
 								} else {
 									if (parent == self.dragElement.parenNode) {
@@ -1577,7 +1589,7 @@ Vvveb.Builder = {
 
 								prepend = true;
 							} else {
-								if (noChildren[parentTagName] || isBlock || isVattribute) { 
+								if (!isRoot && (noChildren[parentTagName] || isBlock || isVattribute)) { 
 									parent.parentNode.insertBefore(self.dragElement, parent);
 								} else {
 									parent.prepend(self.dragElement);
@@ -2115,6 +2127,18 @@ Vvveb.Builder = {
 		});
 		
 		document.addEventListener('mouseup', function(event) {
+			// local_pg: an element being moved and released outside the page: put everything back as it was.
+			if (self.isDragging == true && self.dragMoveMutation !== false && !self.iconDrag) {
+				self.isDragging = false;
+				self.dragMoveMutation = false;
+				Vvveb.Builder.highlightEnabled = true;
+				if (self.dragElement && self.dragElement !== self.selectedEl) {
+					self.dragElement.remove();
+				}
+				self.selectedEl?.classList.remove("is-dragged");
+				document.querySelectorAll("#section-actions, #highlight-name, #select-box").forEach(el => el.style.display = "");
+				return;
+			}
 			if (self.iconDrag && self.isDragging == true) {
 				self.isDragging = false;
 				document.getElementById("component-clone")?.remove();

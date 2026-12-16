@@ -195,6 +195,54 @@ class content {
     }
 
     /**
+     * Save the settings of the page the visual editor can change: layout, css and js.
+     *
+     * They belong to the page, not to a language, so they are ignored when a language variant is edited.
+     *
+     * @param array $settings any of layout, css and js
+     * @return void
+     * @throws \moodle_exception when the layout is unknown or the css or js is not valid
+     */
+    public function save_settings(array $settings): void {
+        global $DB, $USER;
+
+        if ($this->lang !== '') {
+            return;
+        }
+
+        $changes = [];
+        if (isset($settings['layout']) && $settings['layout'] !== '') {
+            if (!array_key_exists($settings['layout'], helper::get_layout_options())) {
+                throw new \moodle_exception('invalidlayout', 'local_pg', '', s($settings['layout']));
+            }
+            $changes['layout'] = $settings['layout'];
+        }
+        if (array_key_exists('css', $settings) && $settings['css'] !== null) {
+            if (!helper::validate_css($settings['css'])) {
+                throw new \moodle_exception('invalidcss', 'local_pg');
+            }
+            $changes['css'] = $settings['css'];
+        }
+        if (array_key_exists('js', $settings) && $settings['js'] !== null) {
+            if (!helper::validate_js($settings['js'])) {
+                throw new \moodle_exception('invalidjs', 'local_pg');
+            }
+            $changes['js'] = $settings['js'];
+        }
+        if (!$changes) {
+            return;
+        }
+
+        $changes += ['id' => $this->pageid, 'usermodified' => $USER->id, 'timemodified' => time()];
+        $DB->update_record('local_pg_pages', (object)$changes);
+        foreach ($changes as $field => $value) {
+            $this->page->$field = $value;
+        }
+
+        helper::purge_caches($this->page->shortname);
+    }
+
+    /**
      * Copy the files of the main content used by a language variant into the variant area.
      *
      * A variant starts from the main content, its links point to the main file area,

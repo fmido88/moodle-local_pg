@@ -44,6 +44,27 @@ $base = new moodle_url('/local/pg/vvvebjs/');
 $version = get_config('local_pg', 'version');
 $fileparams = ['id' => $id, 'lang' => $lang, 'sesskey' => sesskey()];
 
+// The pages of the site the user can edit, for the pages list of the editor.
+$pages = [];
+$systemcontext = context_system::instance();
+$canadd = has_capability('local/pg:add', $systemcontext);
+foreach ($DB->get_records('local_pg_pages', null, 'path ASC, id ASC', 'id, shortname, header, layout', 0, 300) as $record) {
+    $pagecontext = \local_pg\context\page::instance($record->id, IGNORE_MISSING);
+    if (!$pagecontext || !has_capability('local/pg:edit', $pagecontext)) {
+        continue;
+    }
+    $pages[] = [
+        'id'        => (int)$record->id,
+        'title'     => format_string($record->header),
+        'current'   => (int)$record->id === $id,
+        'editurl'   => (new moodle_url('/local/pg/design.php', ['id' => $record->id, 'lang' => $lang]))->out(false),
+        'settingsurl' => (new moodle_url('/local/pg/edit.php', ['id' => $record->id]))->out(false),
+        'viewurl'   => local_pg\serve::make($record->id, false)->get_page_url()->out(false),
+        'deleteurl' => has_capability('local/pg:delete', $pagecontext)
+            ? (new moodle_url('/local/pg/delete.php', ['id' => $record->id]))->out(false) : '',
+    ];
+}
+
 $meta = $editor->get_meta();
 $editlang = $lang ?: current_language();
 $strman = get_string_manager();
@@ -60,6 +81,19 @@ $config = [
     'meta'      => $meta,
     'blocks'    => local_pg\blocks\manager::export_for_editor(),
     'seoavailable' => local_pg\external\analyse_draft::is_available(),
+    'page'      => [
+        'shortname' => $page->shortname,
+        'header'    => format_string($page->header),
+        'layout'    => $page->layout,
+        'css'       => (string)$page->css,
+        'js'        => (string)$page->js,
+        // The css, js and layout belong to the page, not to a language.
+        'cansettings' => $lang === '',
+    ],
+    'layouts'   => local_pg\helper::get_layout_options(),
+    'pages'     => $pages,
+    'addurl'    => $canadd ? (new moodle_url('/local/pg/edit.php'))->out(false) : '',
+    'previewurl' => (new moodle_url('/local/pg/preview.php'))->out(false),
     'templates' => local_pg\templates::can_use($context) ? local_pg\templates::export_for_editor() : [],
     'canmanagetemplates' => local_pg\templates::can_manage(),
     'canvasurl' => (new moodle_url('/local/pg/canvas.php', ['id' => $id, 'lang' => $lang]))->out(false),
@@ -73,6 +107,21 @@ $config = [
         'savefailed' => get_string('editorsavefailed', 'local_pg'),
         'save'       => get_string('save'),
         'close'      => get_string('closebuttontitle'),
+        'back'       => $str('editorback'),
+        'addpage'    => $str('addpage'),
+        'pages'      => $str('pages'),
+        'edit'       => get_string('edit'),
+        'view'       => get_string('view'),
+        'delete'     => get_string('delete'),
+        'preview'    => get_string('preview'),
+        'layout'     => $str('editorlayout'),
+        'layouthelp' => $str('editorlayouthelp'),
+        'advanced'   => $str('editoradvanced'),
+        'advancedhelp' => $str('editoradvancedhelp'),
+        'pagesettings' => $str('editorpagesettings'),
+        'css'        => $str('css'),
+        'js'         => $str('js'),
+        'unsaved'    => $str('editorunsaved'),
         'default'    => get_string('default'),
         'none'       => get_string('none'),
         'all'        => get_string('all'),
@@ -153,6 +202,7 @@ $scripts = [
     'libs/autocomplete/autocomplete.js',
     'local_pg_seo.js',
     'local_pg_templates.js',
+    'local_pg_page.js',
     'local_pg.js',
 ];
 

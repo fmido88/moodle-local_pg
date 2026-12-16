@@ -92,4 +92,71 @@ final class save_content_test extends \core_external\tests\externallib_testcase 
         }
         $this->assertFalse($DB->record_exists('local_pg_langs', ['pageid' => $page->id]));
     }
+
+    /**
+     * The layout, css and js of the page are saved with the content, only the given ones.
+     */
+    public function test_settings_saved(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $page = $this->generator()->create_page(['layout' => 'frontpage', 'css' => 'p{color:blue}', 'js' => '']);
+
+        $result = external_api::clean_returnvalue(save_content::execute_returns(), save_content::execute(
+            $page->id, '', '<p>Body</p>', [], ['layout' => 'standard', 'css' => 'h1{color:red}', 'js' => 'var a = 1;']
+        ));
+        $this->assertTrue($result['saved']);
+        $record = $DB->get_record('local_pg_pages', ['id' => $page->id]);
+        $this->assertSame('standard', $record->layout);
+        $this->assertSame('h1{color:red}', $record->css);
+        $this->assertSame('var a = 1;', $record->js);
+
+        // Only the given settings change.
+        save_content::execute($page->id, '', '<p>Body</p>', [], ['css' => 'h2{color:green}']);
+        $record = $DB->get_record('local_pg_pages', ['id' => $page->id]);
+        $this->assertSame('standard', $record->layout);
+        $this->assertSame('h2{color:green}', $record->css);
+        $this->assertSame('var a = 1;', $record->js);
+    }
+
+    /**
+     * An unknown layout or a broken css is refused and nothing of the request is saved.
+     */
+    public function test_invalid_settings_refused(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $page = $this->generator()->create_page(['layout' => 'frontpage', 'content' => '<p>Original</p>']);
+
+        try {
+            save_content::execute($page->id, '', '<p>New</p>', [], ['layout' => 'nosuchlayout']);
+            $this->fail('An unknown layout was saved');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('invalidlayout', $e->errorcode);
+        }
+        try {
+            save_content::execute($page->id, '', '<p>New</p>', [], ['css' => 'p{color:red']);
+            $this->fail('A broken css was saved');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('invalidcss', $e->errorcode);
+        }
+        $record = $DB->get_record('local_pg_pages', ['id' => $page->id]);
+        $this->assertSame('frontpage', $record->layout);
+        $this->assertSame('<p>Original</p>', $record->content);
+    }
+
+    /**
+     * A language variant does not change the css, js or layout of the page.
+     */
+    public function test_settings_ignored_for_a_language_variant(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $page = $this->generator()->create_page(['layout' => 'frontpage', 'css' => 'p{color:blue}']);
+
+        save_content::execute($page->id, 'en', '<p>English</p>', [], ['layout' => 'standard', 'css' => 'h1{color:red}']);
+        $record = $DB->get_record('local_pg_pages', ['id' => $page->id]);
+        $this->assertSame('frontpage', $record->layout);
+        $this->assertSame('p{color:blue}', $record->css);
+    }
 }

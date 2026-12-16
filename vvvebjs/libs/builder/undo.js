@@ -74,41 +74,33 @@ Vvveb.Undo = {
 		switch (mutation.type) {
 			case 'childList':
 			
-				if (undo == true) {
-					addedNodes = mutation.removedNodes;
-					removedNodes = mutation.addedNodes;
-				} else { //redo 
-					addedNodes = mutation.addedNodes;
-					removedNodes = mutation.removedNodes;
-				}
-				
-				if (addedNodes) for(i in addedNodes) {
-					node = addedNodes[i];
-					if (mutation.nextSibling) { 
-						mutation.nextSibling.parentNode.insertBefore(node, mutation.nextSibling);
-					} else {
-						mutation.target.append(node);
-					}
-				}
+				{
+					// local_pg: no implicit globals, and a node is only put before a sibling that is still in the tree.
+					const added = Array.from((undo ? mutation.removedNodes : mutation.addedNodes) || []);
+					const removed = Array.from((undo ? mutation.addedNodes : mutation.removedNodes) || []);
 
-				if (removedNodes) for(i in removedNodes) {
-					node = removedNodes[i];
-					node.parentNode.removeChild(node);
+					removed.forEach(node => node.parentNode && node.parentNode.removeChild(node));
+					added.forEach(node => {
+						const sibling = mutation.nextSibling;
+						if (sibling && sibling.parentNode) {
+							sibling.parentNode.insertBefore(node, sibling);
+						} else {
+							mutation.target.append(node);
+						}
+					});
 				}
-			break;					
+			break;
 			case 'move':
-				if (undo == true) {
-					parent = mutation.oldParent;
-					sibling = mutation.oldNextSibling;
-				} else { //redo
-					parent = mutation.newParent;
-					sibling = mutation.newNextSibling;
-				}
-			  
-				if (sibling) {
-					sibling.parentNode.insertBefore(mutation.target, sibling);
-				} else {
-					parent.append(node);
+				{
+					// local_pg: the moved node is mutation.target, upstream appended a stale global node.
+					const parent = undo ? mutation.oldParent : mutation.newParent;
+					const sibling = undo ? mutation.oldNextSibling : mutation.newNextSibling;
+
+					if (sibling && sibling.parentNode === parent) {
+						parent.insertBefore(mutation.target, sibling);
+					} else {
+						parent.append(mutation.target);
+					}
 				}
 			break;
 			case 'characterData':
@@ -118,13 +110,14 @@ Vvveb.Undo = {
 			  window.FrameDocument.getElementById("vvvebjs-styles").textContent = ( undo ? mutation.oldValue : mutation.newValue );
 			  break;
 			case 'attributes':
-			  value = undo ? mutation.oldValue : mutation.newValue;
+			  {
+				const value = undo ? mutation.oldValue : mutation.newValue;
 
-			  if (value || value === false || value === 0)
-				mutation.target.setAttribute(mutation.attributeName, value);
-			  else
-				mutation.target.removeAttribute(mutation.attributeName);
-
+				if (value || value === false || value === 0)
+					mutation.target.setAttribute(mutation.attributeName, value);
+				else
+					mutation.target.removeAttribute(mutation.attributeName);
+			  }
 			break;
 		}
 		
@@ -144,8 +137,9 @@ Vvveb.Undo = {
 		}
 	},
 
-	hasChanges : function() {	
-		return this.mutations.length;
+	hasChanges : function() {
+		// local_pg: after undoing everything the page is as it was loaded.
+		return this.undoIndex >= 0;
 	},
 
 	reset : function() {	

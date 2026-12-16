@@ -29,6 +29,7 @@ require_once('../../config.php');
 
 $id = required_param('id', PARAM_INT);
 $lang = optional_param('lang', '', PARAM_LANG);
+$layout = optional_param('layout', '', PARAM_ALPHANUMEXT);
 
 require_login();
 
@@ -46,8 +47,12 @@ $serve = local_pg\serve::make($id, false);
 $title = $serve->load_current_lang_content(true)->get_title();
 
 $PAGE->set_context($context);
-$PAGE->set_url(new moodle_url('/local/pg/canvas.php', ['id' => $id, 'lang' => $lang]));
-$PAGE->set_pagelayout($page->layout);
+// The editor can try another layout before it is saved.
+if ($layout === '' || !array_key_exists($layout, local_pg\helper::get_layout_options())) {
+    $layout = $page->layout;
+}
+$PAGE->set_url(new moodle_url('/local/pg/canvas.php', ['id' => $id, 'lang' => $lang, 'layout' => $layout]));
+$PAGE->set_pagelayout($layout);
 $PAGE->set_title($title);
 $PAGE->set_heading($title);
 $PAGE->add_body_class('local-pg-' . $page->shortname);
@@ -74,15 +79,16 @@ JS);
 echo html_writer::tag('style', '#local-pg-editable{min-height:50vh}.theme-seo-manager-container{display:none!important}'
     . '#local-pg-editable [data-local-pg-block]{min-height:3rem;outline:1px dashed var(--bs-secondary,#6c757d);outline-offset:2px}'
     . '#local-pg-editable [data-local-pg-block]>*{pointer-events:none;user-select:none}');
-$css = $serve->get_minified_css();
-if ($css !== '') {
-    echo html_writer::tag('style', $css);
-}
+// The css of the page, the editor replaces it while the css is edited (advanced editing).
+echo html_writer::tag('style', $serve->get_minified_css(), ['id' => 'local-pg-page-css']);
 
-echo html_writer::div(
-    local_pg\blocks\manager::render_placeholders($editor->get_editable_html(), true),
-    'local-pg local-pg-editable local-pg-' . $page->shortname,
-    ['id' => 'local-pg-editable', 'lang' => current_language(), 'dir' => get_string('thisdirection', 'langconfig')]
+// The same box the real page is shown in, so the theme styles it the same way.
+echo $OUTPUT->box_start(
+    'generalbox local-pg local-pg-editable local-pg-' . $page->shortname,
+    'local-pg-editable',
+    ['lang' => current_language(), 'dir' => get_string('thisdirection', 'langconfig')]
 );
+echo local_pg\blocks\manager::render_placeholders($editor->get_editable_html(), true);
+echo $OUTPUT->box_end();
 
 echo $OUTPUT->footer();

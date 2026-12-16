@@ -45,6 +45,11 @@ class save_content extends external_api {
                 'keywords'    => new external_value(PARAM_TEXT, 'Keywords separated by commas', VALUE_OPTIONAL),
                 'image'       => new external_value(PARAM_URL, 'The share image url', VALUE_OPTIONAL),
             ], 'Meta data of the page, only the given ones are saved', VALUE_DEFAULT, []),
+            'settings' => new external_single_structure([
+                'layout' => new external_value(PARAM_ALPHANUMEXT, 'The layout of the page', VALUE_OPTIONAL),
+                'css'    => new external_value(PARAM_RAW, 'The css of the page', VALUE_OPTIONAL),
+                'js'     => new external_value(PARAM_RAW, 'The javascript of the page', VALUE_OPTIONAL),
+            ], 'Settings of the page, only the given ones are saved (ignored for a language variant)', VALUE_DEFAULT, []),
         ]);
     }
 
@@ -54,15 +59,23 @@ class save_content extends external_api {
      * @param string $lang
      * @param string $content
      * @param array $meta
+     * @param array $settings
      * @return array
      */
-    public static function execute(int $pageid, string $lang, string $content, array $meta = []): array {
-        $params = self::validate_parameters(self::execute_parameters(), compact('pageid', 'lang', 'content', 'meta'));
+    public static function execute(int $pageid, string $lang, string $content, array $meta = [], array $settings = []): array {
+        $params = self::validate_parameters(
+            self::execute_parameters(),
+            compact('pageid', 'lang', 'content', 'meta', 'settings')
+        );
 
         $editor = new content($params['pageid'], $params['lang']);
         self::validate_context($editor->get_context());
         require_capability('local/pg:edit', $editor->get_context());
 
+        // Invalid css, js or layout are refused before anything is saved.
+        if (!empty($params['settings'])) {
+            $editor->save_settings($params['settings']);
+        }
         $editor->save($params['content']);
         if (!empty($params['meta'])) {
             $editor->save_meta($params['meta']);
