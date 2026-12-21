@@ -454,7 +454,12 @@ class serve implements cacheable_object {
             return $instance;
         }
 
-        $instance = new self($pageid, $loadcontent);
+        // A page asked by its shortname (the router) is found in the database, not from the url of the request.
+        if (!$pageid && !empty($shortname)) {
+            $pageid = (int)$DB->get_field('local_pg_pages', 'id', ['shortname' => $shortname]);
+        }
+
+        $instance = new self($pageid ?: null, $loadcontent);
 
         // The cache is shared, a url naming no page must not fill it.
         if ($instance->page_exists()) {
@@ -957,12 +962,27 @@ class serve implements cacheable_object {
 
         try {
             $minifier = new \core_minify();
-            $css      = $this->css;
+            $css      = (string)$this->css;
+            // A closing brace without its opening one would end the rule of the page and style the whole site.
+            $depth = 0;
+            $balanced = true;
+            foreach (str_split($css) as $char) {
+                if ($char === '{') {
+                    $depth++;
+                } else if ($char === '}' && --$depth < 0) {
+                    $balanced = false;
+                    break;
+                }
+            }
+            if (!$balanced || $depth !== 0) {
+                throw new \invalid_parameter_exception('Unbalanced braces in the css of the page');
+            }
             $css      = '.local-pg-' . $this->get_page_shortname() . '{' . $css . '}';
             $out      = $minifier->css($css);
 
-            if (strlen($out) > strlen($css)) {
-                $out = '';
+            // The minifier gave up: keep the css as it is.
+            if ($out === '' || strlen($out) > strlen($css)) {
+                $out = $css;
             }
         } catch (\Throwable $e) {
             $out = '';
@@ -1039,9 +1059,10 @@ class serve implements cacheable_object {
         $css = $this->get_minified_css();
 
         if (!empty($css)) {
+            $cssjson = json_encode($css, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
             $injector = <<<JS
                 var style = document.createElement('style');
-                style.innerHTML = '{$css}';
+                style.textContent = {$cssjson};
                 document.head.appendChild(style);
             JS;
             $mpage->requires->js_init_code($injector, false);
@@ -1290,6 +1311,34 @@ class serve implements cacheable_object {
      * Serve the page.
      */
     public function serve(): void {
+        $this->check_access();
+
+        $this->setup_the_page()->print_content();
+
+        die;
+    }
+
+    /**
+     * Use the routed address as the address of the page, so a page served by the router is one page for
+     * search engines and not a copy of the page of index.php.
+     *
+     * @return static
+     */
+    public function use_routed_url(): static {
+        $this->url = $this->get_routed_url();
+        return $this;
+    }
+
+    /**
+     * Everything to check before the page is shown: the pages that have an address of their own, the login of
+     * guests and the visibility.
+     *
+     * Shared by index.php and the router.
+     *
+     * @return void
+     * @throws required_capability_exception when the user cannot see the page
+     */
+    public function check_access(): void {
         global $CFG;
 
         if ($this->get_page_shortname() === 'faq') {
@@ -1317,9 +1366,5 @@ class serve implements cacheable_object {
 
         // Throw exception if page is not visible to the current user.
         $this->is_visible(true);
-
-        $this->setup_the_page()->print_content();
-
-        die;
     }
 }

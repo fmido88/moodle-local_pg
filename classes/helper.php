@@ -84,6 +84,43 @@ class helper {
     protected static $layoutstrings;
 
     /**
+     * Delete a page with its translations and the responses to its forms.
+     *
+     * The pages below it move up to its parent.
+     *
+     * @param \stdClass $page the record of the page
+     * @return void
+     */
+    public static function delete_page(\stdClass $page): void {
+        global $DB, $USER;
+
+        $context = \local_pg\context\page::instance($page->id);
+
+        // The event first: it needs the context.
+        \local_pg\event\page_deleted::create([
+            'objectid' => $page->id,
+            'context'  => $context,
+            'other'    => ['shortname' => $page->shortname],
+        ])->trigger();
+
+        // The responses belong to the context of the page, the privacy provider finds them there only.
+        $DB->delete_records('local_pg_collector_data', ['contextid' => $context->id]);
+        $DB->delete_records('local_pg_pages', ['id' => $page->id]);
+        $DB->delete_records('local_pg_langs', ['pageid' => $page->id]);
+
+        foreach ($DB->get_records('local_pg_pages', ['parent' => $page->id]) as $child) {
+            $child->parent = $page->parent;
+            $child->timemodified = time();
+            $child->usermodified = $USER->id;
+            $DB->update_record('local_pg_pages', $child);
+        }
+
+        $context->delete();
+
+        self::purge_caches($page->shortname);
+    }
+
+    /**
      * Purge the cached data of pages after any of them changed.
      *
      * The cache of pages is shared by every user, so every writer of local_pg_pages

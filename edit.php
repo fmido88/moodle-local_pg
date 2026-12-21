@@ -88,8 +88,9 @@ if ($data = $form->get_data()) {
 
     $data->pnav ??= 0;
     $data->snav ??= 0;
+    $isnew = empty($data->id);
 
-    if (!empty($data->id)) {
+    if (!$isnew) {
         // A renamed page must leave the cache under its old name too.
         helper::purge_caches($page->shortname);
 
@@ -187,6 +188,13 @@ if ($data = $form->get_data()) {
 
         $DB->update_record('local_pg_pages', $data);
     }
+
+    $eventclass = $isnew ? \local_pg\event\page_created::class : \local_pg\event\page_updated::class;
+    $eventclass::create([
+        'objectid' => $data->id,
+        'context'  => local_pg\context\page::instance($data->id),
+        'other'    => ['shortname' => $data->shortname],
+    ])->trigger();
 
     helper::purge_caches($data->shortname);
 

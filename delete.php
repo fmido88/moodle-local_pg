@@ -30,31 +30,19 @@ $id = required_param('id', PARAM_INT);
 $confirm = optional_param('confirm', false, PARAM_BOOL);
 
 $page = $DB->get_record('local_pg_pages', ['id' => $id]);
+
+if (empty($page)) {
+    redirect(new moodle_url('/'), get_string('pagenotfound', 'local_pg'), null, \core\output\notification::NOTIFY_ERROR);
+}
+
 $context = local_pg\context\page::instance($id);
 
 require_capability('local/pg:delete', $context);
 
 if ($confirm && confirm_sesskey()) {
-    $DB->delete_records('local_pg_pages', ['id' => $id]);
-    $DB->delete_records('local_pg_langs', ['pageid' => $id]);
-
-    $children = $DB->get_records('local_pg_pages', ['parent' => $id]);
-    foreach ($children as $child) {
-        $child->parent = $page->parent;
-        $child->timemodified = time();
-        $child->usermodified = $USER->id;
-        $DB->update_record('local_pg_pages', $child);
-    }
-
-    $context->delete();
-
-    local_pg\helper::purge_caches($page->shortname);
+    local_pg\helper::delete_page($page);
 
     redirect(new moodle_url('/'), get_string('pagedeleted', 'local_pg'), null, \core\output\notification::NOTIFY_SUCCESS);
-}
-
-if (empty($page)) {
-    redirect(new moodle_url('/'), get_string('pagenotfound', 'local_pg'), null, \core\output\notification::NOTIFY_ERROR);
 }
 
 $url = new moodle_url('/local/pg/delete.php', ['id' => $id]);

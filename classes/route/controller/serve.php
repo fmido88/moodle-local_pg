@@ -28,6 +28,13 @@ use Psr\Http\Message\ResponseInterface;
 class serve {
     use \core\router\route_controller;
 
+    /**
+     * Serving the page by router.
+     * @param ResponseInterface $response
+     * @param string $shortname
+     * @return ResponseInterface
+     * @throws \core\exception\not_found_exception when there is no such page
+     */
     #[route(
         path: '/{shortname}',
         pathtypes: [
@@ -37,20 +44,19 @@ class serve {
             ),
         ]
     )]
-    /**
-     * Serving the page by router.
-     * @param ResponseInterface $response
-     * @param string $shortname
-     * @return ResponseInterface
-     */
     public function serve_page(
         ResponseInterface $response,
         string $shortname
     ) {
         $serve = \local_pg\serve::make(null, true, $shortname);
-        $serve->is_visible(true); // Throw error if not available.
+        if (!$serve->page_exists()) {
+            throw new \core\exception\not_found_exception('page', $shortname);
+        }
+        // The same checks as index.php: the faq and support pages, guests, and the visibility.
+        $serve->check_access();
         ob_start();
-        $serve->setup_the_page()
+        $serve->use_routed_url()
+               ->setup_the_page()
                ->print_content();
         $response->getBody()->write(ob_get_clean());
         return $response;

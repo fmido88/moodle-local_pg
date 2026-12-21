@@ -26,4 +26,9 @@ if (!optional_param('confirm', 0, PARAM_BOOL)) {
 }
 
 $DB->delete_records('local_pg_collector_data', ['id' => $id]);
+\local_pg\event\response_deleted::create([
+    'objectid' => $id,
+    'context'  => $context,
+    'other'    => ['formid' => (int)$response->formid],
+])->trigger();
 redirect($returnurl, get_string('responsedeleted', 'local_pg'));

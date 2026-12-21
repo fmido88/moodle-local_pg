@@ -58,5 +58,12 @@ if ($hassiteconfig) {
         \local_pg\images::DEFAULT_QUALITY,
         PARAM_INT
     ));
+    $settings->add(new admin_setting_configtext(
+        'local_pg/responseretention',
+        get_string('responseretention', 'local_pg'),
+        get_string('responseretention_desc', 'local_pg'),
+        0,
+        PARAM_INT
+    ));
     $ADMIN->add('localplugins', $settings);
 }

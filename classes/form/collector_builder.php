@@ -43,6 +43,24 @@ class collector_builder extends \moodleform {
      */
     public const HONEYPOT = 'pgwebsite';
 
+    /** Longest answer of a text field, in characters. */
+    public const MAX_TEXT = 1000;
+
+    /** Longest answer of a text area, in characters. */
+    public const MAX_TEXTAREA = 10000;
+
+    /** Largest size of all the answers of one submission, in bytes. */
+    public const MAX_SUBMISSION = 40000;
+
+    /** Submissions of one visitor to one form in the window below. */
+    public const MAX_PER_SESSION = 5;
+
+    /** The window of the limit of one visitor, in seconds. */
+    public const SESSION_WINDOW = 600;
+
+    /** Submissions of all the visitors to one form in a minute. */
+    public const MAX_PER_MINUTE = 30;
+
     /**
      * Pattern of a valid element name.
      * @var string
@@ -163,7 +181,7 @@ class collector_builder extends \moodleform {
         }
 
         // Spam trap: hidden from people (and from screen readers), bots fill every field.
-        $mform->addElement('html', \html_writer::start_div('local-pg-hp', ['aria-hidden' => 'true']));
+        $mform->addElement('html', \html_writer::start_div('local-pg-hp', ['aria-hidden' => 'true', 'inert' => 'inert']));
         $mform->addElement('text', self::HONEYPOT, get_string('honeypot', 'local_pg'),
             ['autocomplete' => 'off', 'tabindex' => '-1']);
         $mform->setType(self::HONEYPOT, PARAM_RAW);
@@ -279,6 +297,18 @@ class collector_builder extends \moodleform {
             }
         }
 
+        foreach ($this->collectorelements as $element) {
+            $name = $element['name'] ?? '';
+            $max = match ($element['element'] ?? '') {
+                'text'     => self::MAX_TEXT,
+                'textarea' => self::MAX_TEXTAREA,
+                default    => 0,
+            };
+            if ($max && isset($data[$name]) && \is_string($data[$name]) && \core_text::strlen($data[$name]) > $max) {
+                $errors[$name] = get_string('fieldtoolong', 'local_pg', $max);
+            }
+        }
+
         return $errors;
     }
 
@@ -316,16 +346,65 @@ class collector_builder extends \moodleform {
             $collected[$name] = $data->{$name} ?? null;
         }
 
+        $json = json_encode($collected, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (\strlen($json) > self::MAX_SUBMISSION || $this->is_flooded()) {
+            \core\notification::error(get_string('toomanysubmissions', 'local_pg'));
+            return false;
+        }
+
         $record = (object)[
             'userid'         => (!$this->collector->anonymous && self::is_logged_in()) ? (int)$USER->id : 0,
             'contact'        => isset($data->contact) ? trim($data->contact) : null,
             'formid'         => (int)$this->collector->id,
             'contextid'      => $this->contextid,
-            'collected_data' => json_encode($collected, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'collected_data' => $json,
             'responded'      => 0,
             'timecreated'    => \core\di::get(\core\clock::class)->time(),
         ];
 
-        return $DB->insert_record('local_pg_collector_data', $record);
+        $id = $DB->insert_record('local_pg_collector_data', $record);
+
+        $context = \context::instance_by_id($this->contextid, IGNORE_MISSING) ?: \context_system::instance();
+        \local_pg\event\response_submitted::create([
+            'objectid' => $id,
+            'context'  => $context,
+            'other'    => ['formid' => (int)$this->collector->id],
+        ])->trigger();
+
+        return $id;
+    }
+
+    /**
+     * Whether too many answers came to the form: from this visitor lately, or from everyone in the last minute.
+     *
+     * The form of a page is open to anyone, so a bot can send answers until the database is full.
+     *
+     * @return bool
+     */
+    protected function is_flooded(): bool {
+        global $DB, $SESSION;
+
+        $now = \core\di::get(\core\clock::class)->time();
+        $formid = (int)$this->collector->id;
+
+        $times = $SESSION->local_pg_submissions[$formid] ?? [];
+        $times = array_values(array_filter($times, static fn($time) => $time > $now - self::SESSION_WINDOW));
+        if (\count($times) >= self::MAX_PER_SESSION) {
+            $SESSION->local_pg_submissions[$formid] = $times;
+            return true;
+        }
+
+        $recent = $DB->count_records_select(
+            'local_pg_collector_data',
+            'formid = :formid AND contextid = :contextid AND timecreated > :since',
+            ['formid' => $formid, 'contextid' => $this->contextid, 'since' => $now - MINSECS]
+        );
+        if ($recent >= self::MAX_PER_MINUTE) {
+            return true;
+        }
+
+        $times[] = $now;
+        $SESSION->local_pg_submissions[$formid] = $times;
+        return false;
     }
 }

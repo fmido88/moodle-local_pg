@@ -55,6 +55,7 @@ class responses extends system_report {
         $delete->add_callback(fn(\stdClass $row): bool =>
             has_capability('local/pg:deleteresponses', $this->get_context()));
         $this->add_action($delete);
+        $this->set_downloadable(true, 'responses');
         $this->set_initial_sort_column("{$name}:timecreated", SORT_DESC);
     }
 }

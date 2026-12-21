@@ -7,6 +7,23 @@ The work is done in phases. Every phase ships PHPUnit and Behat tests.
 
 ## Unreleased (after local_pg 1.6.0)
 
+### Fixed and added (local_pg hardening)
+- **Deleting a page** now also deletes the form responses collected on it, and re-parents its child pages
+  (`helper::delete_page()`).
+- **Forms** refuse answers that are too long and limit submissions per visitor (5 in 10 minutes) and per form
+  (30 a minute); the honeypot field is `inert`.
+- **Page CSS** is handed to the page with `json_encode`; unbalanced CSS is dropped.
+- **Router** (`/local/pg/<shortname>`) now answers 404 for an unknown page and applies the same access rules as
+  `index.php` (faq/support redirects, guest login, visibility); the routed URL is the page URL.
+- **Events:** page created, updated and deleted; form response submitted and deleted.
+- **Retention:** new setting "Keep form responses for (days)" and a nightly task that deletes older responses.
+- **Responses** report can be downloaded (CSV and the other report formats).
+
+### Added (theme_seo 3.4.0): Google Search Console, Analytics and indexing
+- URL Inspection, search performance and GA4 report actions in the SEO manager of a page, through a service
+  account. A queue sends pages to the Google Indexing API within a daily quota; IndexNow pings Bing, Yandex,
+  Naver and Seznam.
+
 ### Added (theme_seo 3.1.0): AEO and GEO analysis
 - **Three scores.** The checks of the analyzer are in three groups with a score each: **SEO** (search engines),
   **AEO** (answer engines: featured snippets, voice answers, AI answers) and **GEO** (generative engines: being
