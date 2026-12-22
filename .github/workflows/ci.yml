@@ -113,9 +113,15 @@ jobs:
           cd moodle
           npx grunt amd --root=public/local/pg > /tmp/grunt-diag.log 2>&1 || true
           tail -3 /tmp/grunt-diag.log
-          for f in collector_editor.min.js preview.min.js beautifier.min.js.map; do
-            echo "### $f"; diff ../plugin/amd/build/$f public/local/pg/amd/build/$f | cut -c1-260 | head -10
-          done
+          python3 - <<'PY'
+          for f in ['collector_editor.min.js', 'preview.min.js', 'beautifier.min.js.map']:
+              a = open('../plugin/amd/build/' + f, encoding='utf8').read()
+              b = open('public/local/pg/amd/build/' + f, encoding='utf8').read()
+              i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+              print('@@@', f, 'first difference at', i, 'sizes', len(a), len(b))
+              print('COMMITTED:', repr(a[max(0, i - 60):i + 100]))
+              print('REBUILT  :', repr(b[max(0, i - 60):i + 100]))
+          PY
 
       - name: PHPUnit tests
         if: ${{ !cancelled() }}
