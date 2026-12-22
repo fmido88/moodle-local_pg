@@ -106,6 +106,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0
 
+      - name: DIAGNOSTIC stale build
+        continue-on-error: true
+        if: ${{ failure() }}
+        run: |
+          for f in collector_editor.min.js beautifier.min.js.map; do
+            echo "=== $f"; diff <(cat plugin/amd/build/$f) <(cat moodle/public/local/pg/amd/build/$f) | cut -c1-200 | head -12
+          done
+          wc -c plugin/amd/build/*.min.js moodle/public/local/pg/amd/build/*.min.js | head -20
+          file plugin/amd/src/collector_editor.js moodle/public/local/pg/amd/src/collector_editor.js
+
       - name: PHPUnit tests
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci phpunit --fail-on-warning
