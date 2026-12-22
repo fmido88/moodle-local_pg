@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <libraries>
   <library>
-    <location>amd/build/codemirror.min.js</location>
+    <location>amd/readme_codemirror.txt</location>
     <name>codemirror</name>
     <description>CodeMirror is a versatile text editor implemented in JavaScript for the browser.</description>
     <version>6.0.2</version>
@@ -9,7 +9,7 @@
     <repository>https://github.com/codemirror/</repository>
   </library>
   <library>
-    <location>amd/build/beautifier.min.js</location>
+    <location>amd/readme_beautifier.txt</location>
     <name>js-beautify</name>
     <description>Beautifier for javascript.</description>
     <version>1.15.4</version>

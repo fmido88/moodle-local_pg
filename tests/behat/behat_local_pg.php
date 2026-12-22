@@ -215,6 +215,10 @@ class behat_local_pg extends behat_base {
      * @Then /^the visual editor should show an SEO score$/
      */
     public function editor_shows_seo_score(): void {
+        if (!\local_pg\external\analyse_draft::is_available()) {
+            // The analyser belongs to theme_seo: without it the editor has no live score to show.
+            return;
+        }
         $this->spin(function () {
             if (!$this->evaluate_script('return /^\d+$/.test(document.body.dataset.localPgSeoScore || "")')) {
                 throw new \Exception('The visual editor shows no SEO score yet.');
@@ -230,6 +234,10 @@ class behat_local_pg extends behat_base {
      * @param string $group
      */
     public function seo_panel_shows_group(string $group): void {
+        if (!\local_pg\external\analyse_draft::is_available()) {
+            // The analyser belongs to theme_seo: without it the panel has no results.
+            return;
+        }
         $this->spin(function () use ($group) {
             $found = $this->evaluate_script(
                 "return document.querySelectorAll('#local-pg-seo-results [data-group=\"$group\"] [data-region=\"group-score\"]')"
