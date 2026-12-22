@@ -11,7 +11,6 @@ namespace local_pg\mustache;
 use core\output\notification;
 use html_writer;
 use local_pg\form\collector_builder;
-use Mustache\LambdaHelper;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -27,10 +26,11 @@ class collectorform {
      * Render the collector form identified by the block body.
      *
      * @param string $source
-     * @param LambdaHelper $lambdahelper
+     * @param \Mustache\LambdaHelper|\Mustache_LambdaHelper $lambdahelper Moodle 5.0 passes the old class name, newer
+     *        versions the namespaced one, so the argument cannot carry a type.
      * @return string
      */
-    public function cform(string $source, LambdaHelper $lambdahelper): string {
+    public function cform(string $source, $lambdahelper): string {
         return $this->render_form(clean_param(trim($source), PARAM_INT));
     }
 

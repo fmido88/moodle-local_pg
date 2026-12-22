@@ -216,7 +216,10 @@ class behat_local_pg extends behat_base {
      */
     public function editor_shows_seo_score(): void {
         $this->spin(function () {
-            return $this->evaluate_script('return /^\d+$/.test(document.body.dataset.localPgSeoScore || "")');
+            if (!$this->evaluate_script('return /^\d+$/.test(document.body.dataset.localPgSeoScore || "")')) {
+                throw new \Exception('The visual editor shows no SEO score yet.');
+            }
+            return true;
         }, [], behat_base::get_extended_timeout());
     }
 

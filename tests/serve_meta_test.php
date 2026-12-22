@@ -67,6 +67,8 @@ final class serve_meta_test extends \advanced_testcase {
      */
     public function test_get_meta_empty(): void {
         $this->resetAfterTest();
+        // The command line has no web server, and the request url fallback of serve asks for it.
+        $_SERVER['SERVER_SOFTWARE'] ??= 'phpunit';
         $page = $this->generator()->create_page();
         $this->assertSame(['description' => '', 'keywords' => [], 'image' => null], (new serve($page->id))->get_meta());
         $this->assertSame(['description' => '', 'keywords' => [], 'image' => null],

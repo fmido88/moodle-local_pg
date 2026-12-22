@@ -298,7 +298,7 @@ export const init = () => {
                         });
         if (jsTextarea) {
             const beautifiedJS = js_beautify(jsTextarea.value, {
-                indent_size: 4
+                'indent_size': 4
             });
             jsTextarea.value = beautifiedJS;
 
@@ -329,7 +329,7 @@ export const init = () => {
 
         if (cssTextarea) {
             const beautifiedCSS = css_beautify(cssTextarea.value, {
-                indent_size: 2
+                'indent_size': 2
             });
             cssTextarea.value = beautifiedCSS;
 

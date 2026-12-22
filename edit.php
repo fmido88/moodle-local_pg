@@ -48,7 +48,12 @@ $url = new moodle_url('/local/pg/edit.php', ['id' => $id]);
 $PAGE->set_url($url);
 $PAGE->set_context($context);
 
-$PAGE->set_heading($page->header ?? $SITE->fullname);
+if (empty($page)) {
+    $PAGE->set_title(get_string('addpage', 'local_pg'));
+    $PAGE->set_heading(get_string('addpage', 'local_pg'));
+} else {
+    $PAGE->set_heading($page->header ?? $SITE->fullname);
+}
 
 $customdata = [
     'id'      => $id,

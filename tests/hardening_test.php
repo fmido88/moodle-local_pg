@@ -164,6 +164,8 @@ final class hardening_test extends \advanced_testcase {
      */
     public function test_unknown_page_is_not_found(): void {
         $this->resetAfterTest();
+        // The command line has no web server, and the request url fallback of serve asks for it.
+        $_SERVER['SERVER_SOFTWARE'] ??= 'phpunit';
         $this->setUser(0);
         $this->expectException(\core\exception\not_found_exception::class);
         (new route\controller\serve())->serve_page(new \GuzzleHttp\Psr7\Response(), 'no_such_page');

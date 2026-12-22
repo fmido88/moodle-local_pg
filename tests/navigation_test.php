@@ -167,6 +167,8 @@ final class navigation_test extends \advanced_testcase {
      */
     public function test_missing_page_not_cached(): void {
         $this->resetAfterTest();
+        // The command line has no web server, and the request url fallback of serve asks for it.
+        $_SERVER['SERVER_SOFTWARE'] ??= 'phpunit';
         $serve = serve::make(null, false, 'nosuchpage');
         $this->assertFalse($serve->page_exists());
         $this->assertFalse(\cache::make('local_pg', 'pages')->get('nosuchpage'));
