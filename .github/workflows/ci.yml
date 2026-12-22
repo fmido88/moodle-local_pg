@@ -110,11 +110,12 @@ jobs:
         continue-on-error: true
         if: ${{ failure() }}
         run: |
-          for f in collector_editor.min.js beautifier.min.js.map; do
-            echo "=== $f"; diff <(cat plugin/amd/build/$f) <(cat moodle/public/local/pg/amd/build/$f) | cut -c1-200 | head -12
+          cd moodle
+          npx grunt amd --root=public/local/pg > /tmp/grunt-diag.log 2>&1 || true
+          tail -3 /tmp/grunt-diag.log
+          for f in collector_editor.min.js preview.min.js beautifier.min.js.map; do
+            echo "### $f"; diff ../plugin/amd/build/$f public/local/pg/amd/build/$f | cut -c1-260 | head -10
           done
-          wc -c plugin/amd/build/*.min.js moodle/public/local/pg/amd/build/*.min.js | head -20
-          file plugin/amd/src/collector_editor.js moodle/public/local/pg/amd/src/collector_editor.js
 
       - name: PHPUnit tests
         if: ${{ !cancelled() }}
