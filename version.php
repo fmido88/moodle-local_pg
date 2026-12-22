@@ -28,4 +28,6 @@ $plugin->component    = 'local_pg';
 $plugin->release      = '1.7.0';
 $plugin->version      = 2026122100;
 $plugin->requires     = 2024100700;
+// The Moodle versions this plugin is tested on (5.0 to 5.2), read by the Moodle Marketplace.
+$plugin->supported    = [500, 502];
 $plugin->maturity     = MATURITY_STABLE;
