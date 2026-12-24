@@ -5,12 +5,12 @@ newest first. Versions follow `version.php` of each plugin. Moodle 5.2.
 
 The work is done in phases. Every phase ships PHPUnit and Behat tests.
 
-## Unreleased (after local_pg 1.7.0)
+## 1.8.0 (after local_pg 1.7.0)
 
-### Added (Moodle app)
+### Added (Moodle app, Arabic)
 - **Moodle app add-on** (`db/mobile.php`): a "Pages" entry in the main menu lists the pages the user may see, a page opens inside the app
   (scripts and forms do not run there, forms and special pages offer "Open on the website"), and links to pages
-  (`p.php`, `index.php` and the router) open in the app. Tests: `tests/output/mobile_test.php`, `tests/behat/mobile_links.feature`.
+  (`p.php`, `index.php` and the router) open in the app. Arabic language pack (app strings) and automatic text direction. Tests: `tests/output/mobile_test.php`, `tests/behat/mobile_links.feature`.
 
 ## Released in 1.7.0 (after local_pg 1.6.0)
 
