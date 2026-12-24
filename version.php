@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component    = 'local_pg';
-$plugin->release      = '1.7.0';
-$plugin->version      = 2026122100;
+$plugin->release      = '1.8.0';
+$plugin->version      = 2026122400;
 $plugin->requires     = 2024100700;
 // The Moodle versions this plugin is tested on (5.0 to 5.2), read by the Moodle Marketplace.
 $plugin->supported    = [500, 502];

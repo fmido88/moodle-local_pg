@@ -1,0 +1,37 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_pg/mobile_pages
+
+    Moodle app page: the pages the user may see.
+
+    Example context (json):
+    {
+        "pages": [
+            {"id": 3, "title": "About us", "depth": 0, "indent": false},
+            {"id": 4, "title": "Our team", "depth": 1, "indent": true}
+        ]
+    }
+}}
+<ion-list>
+    {{#pages}}
+    <ion-item button detail="true" core-site-plugins-new-content component="local_pg" method="mobile_page"
+        [args]="{pageid: {{id}} }" title="{{title}}"{{#indent}} class="ion-padding-start"{{/indent}}>
+        <ion-label>{{title}}</ion-label>
+    </ion-item>
+    {{/pages}}
+</ion-list>

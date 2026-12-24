@@ -1,0 +1,41 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_pg/mobile_page
+
+    Moodle app page: one page. The content is in CONTENT_OTHERDATA.html, so it is never read as a template.
+
+    Example context (json):
+    {
+        "title": "About us",
+        "hasforms": true,
+        "hascontent": true,
+        "weburl": "https://example.com/local/pg/p.php/about"
+    }
+}}
+<div class="ion-padding">
+    <h2 dir="auto">{{title}}</h2>
+    {{#hascontent}}
+    <core-format-text dir="auto" [text]="CONTENT_OTHERDATA.html"></core-format-text>
+    {{/hascontent}}
+    {{#hasforms}}
+    <p dir="auto">{{#str}}mobile_formsonweb, local_pg{{/str}}</p>
+    {{/hasforms}}
+    <ion-button expand="block" fill="outline" core-link capture="false" autoLogin="yes" [href]="CONTENT_OTHERDATA.weburl">
+        {{#str}}mobile_openonweb, local_pg{{/str}}
+    </ion-button>
+</div>
